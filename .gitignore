@@ -1,0 +1,17 @@
+# build outputs / tools
+.tools/
+**/bin/
+**/obj/
+windows/publish/
+android/build/
+android/assets/www/
+*.idsig
+
+# signing keys (android/build_android.ps1 regenerates a debug key when missing)
+*.keystore
+*.jks
+
+# local / OS
+Thumbs.db
+.DS_Store
+*.local

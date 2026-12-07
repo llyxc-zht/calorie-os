@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d0c">
+<title>热量管家 · 体脂与缺口</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.4l8.5 6.8V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4.8A2.8 2.8 0 0 1 6.8 2H20v16.5H6.8A2.8 2.8 0 0 0 4 21.3z"/><path d="M4 18.5A2.8 2.8 0 0 1 6.8 16H20"/><path d="M8 6.5h8M8 10h5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-5 3.2 3L20 6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 21c.6-4 3.5-6.2 7.5-6.2s6.9 2.2 7.5 6.2"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.4-2.2A1.6 1.6 0 0 1 9.8 5.6h4.4a1.6 1.6 0 0 1 1.4.7L17 8.5h3a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18v-8A1.5 1.5 0 0 1 4 8.5Z"/><circle cx="12" cy="13.8" r="3.4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 22c4.2 0 7-2.7 7-6.6 0-2.7-1.5-4.7-3.2-6.5-1.3-1.4-2.4-2.7-2.6-4.9-.2-1.5-2-2-2.8-.7C8.6 5.9 9 8.1 9.7 9.8c.3.8-.6 1.4-1.2.8-.7-.8-1.2-1.8-1.4-2.8-.3-1.2-1.9-1.5-2.5-.4A10.6 10.6 0 0 0 4 12.7C4 18.2 7.4 22 12 22Z"/></symbol>
+  <symbol id="i-dumbbell" viewBox="0 0 24 24"><path d="M6.5 8.5v7M3.5 10v4M17.5 8.5v7M20.5 10v4M6.5 12h11"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 9a4.5 4.5 0 0 1 8 0"/><path d="m12 9 1.8-1.8"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 14.6a1.7 1.7 0 0 0 .3 1.9l.1.1-2.4 2.4-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2h-3.4v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-2.4-2.4.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H2.3v-3.4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2.4-2.4.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5v-.2h3.4v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 2.4 2.4-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.2v3.4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6Z"/><path d="m18.5 14 .9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.8A.8.8 0 0 1 9.8 4h4.4a.8.8 0 0 1 .8.8V7M6.5 7l.8 12.2A1.8 1.8 0 0 0 9.1 21h5.8a1.8 1.8 0 0 0 1.8-1.8L17.5 7"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4l11-11a2.1 2.1 0 0 0-3-3L5 17z"/><path d="m14.5 6.5 3 3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-ai" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="3"/><path d="M9 2v4M15 2v4M9 13h.01M15 13h.01M9.5 16.5h5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5-5 4 3.5 3-2.5 4 4"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6h16M12 6v14M8 20h8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 6.3 6 10.5a6 6 0 0 1-12 0C6 9.3 12 3 12 3Z"/></symbol>
+  <symbol id="i-utensils" viewBox="0 0 24 24"><path d="M7 3v8M4 3v4a3 3 0 0 0 6 0V3M7 11v10M16 3c-1.5 2-2 4-2 6.5 0 2 1 3 2 3.5V21"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-9.4A4.1 4.1 0 0 1 12 7.5a4.1 4.1 0 0 1 7.5 3.1C19.5 15.4 12 20 12 20Z"/></symbol>
+</svg>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg viewBox="0 0 32 32"><path d="M16 4c.6 4.6 2.3 6.8 4.6 9.2C23.2 15.8 25 18 25 21.2 25 26 21 29 16 29s-9-3-9-7.8c0-3.2 1.8-5.4 4.4-8C13.7 10.8 15.4 8.6 16 4Z" fill="currentColor"/><path d="M16 17c.3 2 1.2 3 2.3 4.1.9.9 1.5 1.7 1.5 2.8 0 1.9-1.7 3.1-3.8 3.1s-3.8-1.2-3.8-3.1c0-1.1.6-1.9 1.5-2.8C14.8 20 15.7 19 16 17Z" fill="#0b0d0c" opacity=".9"/></svg></div>
+      <div class="brand-text"><b>热量管家</b><span>CALORIE OS</span></div>
+    </div>
+
+    <nav class="side-nav">
+      <button class="nav-item" data-act="nav" data-tab="today"><svg class="ic"><use href="#i-home"/></svg><span>今日</span></button>
+      <button class="nav-item" data-act="nav" data-tab="diary"><svg class="ic"><use href="#i-book"/></svg><span>饮食记录</span></button>
+      <button class="nav-item" data-act="nav" data-tab="trends"><svg class="ic"><use href="#i-chart"/></svg><span>趋势预测</span></button>
+      <button class="nav-item" data-act="nav" data-tab="profile"><svg class="ic"><use href="#i-user"/></svg><span>我的计划</span></button>
+    </nav>
+
+    <div class="side-streak" id="side-streak"></div>
+    <div class="side-foot">
+      <div class="side-version">v1.0 · 本地优先</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="date-nav">
+        <button class="icon-btn" data-act="date-prev" aria-label="前一天"><svg class="ic"><use href="#i-left"/></svg></button>
+        <button class="date-label" data-act="date-today">
+          <b id="topbar-date">今天</b><span id="topbar-sub"></span>
+        </button>
+        <button class="icon-btn" data-act="date-next" aria-label="后一天"><svg class="ic"><use href="#i-right"/></svg></button>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" data-act="open-ai" title="AI 识别设置"><svg class="ic"><use href="#i-ai"/></svg></button>
+        <button class="icon-btn" data-act="toggle-theme" title="切换主题"><svg class="ic"><use href="#i-sun"/></svg></button>
+        <button class="avatar-btn" data-act="nav" data-tab="profile" id="top-avatar">我</button>
+      </div>
+    </header>
+
+    <main id="view" class="view"></main>
+  </div>
+</div>
+
+<nav class="tabbar">
+  <button class="tab-item" data-act="nav" data-tab="today"><svg class="ic"><use href="#i-home"/></svg><span>今日</span></button>
+  <button class="tab-item" data-act="nav" data-tab="diary"><svg class="ic"><use href="#i-book"/></svg><span>记录</span></button>
+  <button class="tab-add" data-act="quick-add" aria-label="快速记录"><svg class="ic"><use href="#i-plus"/></svg></button>
+  <button class="tab-item" data-act="nav" data-tab="trends"><svg class="ic"><use href="#i-chart"/></svg><span>趋势</span></button>
+  <button class="tab-item" data-act="nav" data-tab="profile"><svg class="ic"><use href="#i-user"/></svg><span>我的</span></button>
+</nav>
+
+<div id="sheet-root"></div>
+<div id="modal-root"></div>
+<div id="toast-root" class="toast-root"></div>
+
+<script src="js/foods.js"></script>
+<script src="js/store.js"></script>
+<script src="js/nutrition.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+<script src="js/sheets.js"></script>
+</body>
+</html>

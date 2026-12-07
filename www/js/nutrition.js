@@ -1,0 +1,311 @@
+/* 营养计算 · 文本解析 · 体脂预测 */
+(function () {
+  const KCAL_PER_KG_FAT = 7700;
+
+  function n(v) { const x = Number(v); return isFinite(x) ? x : 0; }
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+
+  function bmr(profile, weight, bodyFat) {
+    const w = n(weight) || n(profile.weight) || 70;
+    const bf = n(bodyFat);
+    if (bf > 3 && bf < 60) {
+      const lbm = w * (1 - bf / 100);
+      return 370 + 21.6 * lbm;
+    }
+    const base = 10 * w + 6.25 * (n(profile.height) || 175) - 5 * (n(profile.age) || 25);
+    return base + (profile.sex === "female" ? -161 : 5);
+  }
+
+  function currentBody() {
+    const s = Store.get();
+    const b = Store.latestBody();
+    return {
+      weight: n(b.weight) || n(s.profile.weight) || 70,
+      bodyFat: n(b.bodyFat) || n(s.profile.bodyFat) || 18,
+      date: b.date
+    };
+  }
+
+  function targets(profile, date) {
+    const s = Store.get();
+    const body = currentBody();
+    const b = bmr(profile || s.profile, body.weight, body.bodyFat);
+    const tdee = b * (n((profile || s.profile).activity) || 1.35);
+    const rate = n((profile || s.profile).goalRate);
+    const planned = rate * KCAL_PER_KG_FAT / 7;
+    const minIntake = (profile || s.profile).sex === "female" ? 1200 : 1500;
+    let intake = Math.max(minIntake, tdee - planned);
+    const dayData = date ? Store.day(date, false) : null;
+    const exercise = dayData ? Store.burn(dayData) : 0;
+    const pPerKg = n((profile || s.profile).proteinPerKg) || 1.8;
+    const protein = Math.round(pPerKg * body.weight);
+    const fat = Math.round(Math.max(body.weight * 0.75, intake * 0.2 / 9));
+    const carbs = Math.max(0, Math.round((intake - protein * 4 - fat * 9) / 4));
+    return {
+      bmr: Math.round(b),
+      tdee: Math.round(tdee),
+      plannedDeficit: Math.round(planned),
+      targetIntake: Math.round(intake),
+      exercise: Math.round(exercise),
+      allowance: Math.round(intake + exercise),
+      protein: protein,
+      fat: fat,
+      carbs: carbs
+    };
+  }
+
+  function itemFromFood(food, grams) {
+    const g = n(grams) || food.portion;
+    const k = g / 100;
+    return {
+      name: food.name,
+      foodId: food.id,
+      grams: Math.round(g),
+      kcal: Math.round(food.kcal * k),
+      p: +(food.p * k).toFixed(1),
+      f: +(food.f * k).toFixed(1),
+      c: +(food.c * k).toFixed(1),
+      source: "local"
+    };
+  }
+
+  function sumItems(items) {
+    return (items || []).reduce(function (a, it) {
+      a.kcal += n(it.kcal); a.p += n(it.p); a.f += n(it.f); a.c += n(it.c); a.grams += n(it.grams);
+      return a;
+    }, { kcal: 0, p: 0, f: 0, c: 0, grams: 0 });
+  }
+
+  /* -------------- 中文食物文本解析 -------------- */
+  const CN_NUM = { "零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 };
+
+  function cnNum(str) {
+    if (!str) return NaN;
+    if (/^\d+(\.\d+)?$/.test(str)) return parseFloat(str);
+    if (str === "半") return 0.5;
+    if (str.indexOf("十") >= 0) {
+      const p = str.split("十");
+      const left = p[0] === "" ? 1 : (CN_NUM[p[0]] !== undefined ? CN_NUM[p[0]] : NaN);
+      const right = p[1] === "" || p[1] === undefined ? 0 : (CN_NUM[p[1]] !== undefined ? CN_NUM[p[1]] : NaN);
+      return left * 10 + right;
+    }
+    if (str.indexOf("百") >= 0) {
+      const p = str.split("百");
+      const left = p[0] === "" ? 1 : (CN_NUM[p[0]] !== undefined ? CN_NUM[p[0]] : NaN);
+      return left * 100 + (p[1] ? (CN_NUM[p[1]] || 0) : 0);
+    }
+    return CN_NUM[str] !== undefined ? CN_NUM[str] : NaN;
+  }
+
+  const UNIT_WEIGHT = {
+    "克": 1, "公克": 1, "g": 1, "G": 1, "千克": 1000, "公斤": 1000, "kg": 1000, "KG": 1000,
+    "毫升": 1, "ml": 1, "ML": 1, "升": 1000, "l": 1, "L": 1, "两": 50
+  };
+  const COUNT_UNITS = ["个", "只", "根", "片", "块", "碗", "杯", "份", "勺", "盒", "袋", "瓶", "罐", "串", "把", "张", "条", "颗", "粒", "寸"];
+  const QTY_RE = /(\d+(?:\.\d+)?|[零一二两三四五六七八九十百半]+)\s*(千克|公斤|kg|KG|公克|克|g|G|毫升|ml|ML|升|L|l|个|只|根|片|块|碗|杯|份|勺|盒|袋|瓶|罐|串|把|张|条|颗|粒|寸|两)/;
+
+  function extractQty(segment, food) {
+    const m = segment.match(QTY_RE);
+    if (m) {
+      const num = cnNum(m[1]);
+      if (isFinite(num)) {
+        const unit = m[2];
+        if (UNIT_WEIGHT[unit] !== undefined) {
+          return num * UNIT_WEIGHT[unit];
+        }
+        if (COUNT_UNITS.indexOf(unit) >= 0) {
+          return num * (food.portion || 100);
+        }
+      }
+    }
+    if (segment.indexOf("半") >= 0) return (food.portion || 100) * 0.5;
+    return null;
+  }
+
+  function splitSegments(text) {
+    return String(text || "")
+      .replace(/我(今天|中午|晚上|早上|午饭|晚饭|早饭)?(吃了|喝了|吃的是|喝的是)/g, "")
+      .replace(/[；;。\n\r]+/g, "，")
+      .split(/[，,、+＋]|(?:还有|以及|外加|再加上|配上|配了|和|跟|加)/)
+      .map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length > 0; });
+  }
+
+  function parseText(text) {
+    const parts = splitSegments(text);
+    const items = [];
+    const unknown = [];
+    const seen = new Set();
+    parts.forEach(function (part) {
+      let hit = null;
+      for (let i = 0; i < FOOD_INDEX.length; i++) {
+        if (part.indexOf(FOOD_INDEX[i].key) >= 0) { hit = FOOD_INDEX[i]; break; }
+      }
+      if (!hit) { unknown.push(part); return; }
+      const food = hit.food;
+      const grams = extractQty(part, food) || food.portion;
+      if (grams <= 0 || grams > 5000) { unknown.push(part); return; }
+      const key = food.id + ":" + Math.round(grams);
+      if (seen.has(key)) return;
+      seen.add(key);
+      const it = itemFromFood(food, grams);
+      it.matched = hit.key;
+      items.push(it);
+    });
+    return { items: items, unknown: unknown, text: text };
+  }
+
+  /* -------------- 训练消耗 -------------- */
+  const METS = [
+    { id: "strength", name: "力量训练", met: 5.0, icon: "dumbbell" },
+    { id: "run", name: "跑步", met: 9.8, icon: "zap" },
+    { id: "walk", name: "快走", met: 4.3, icon: "walk" },
+    { id: "bike", name: "骑行", met: 7.5, icon: "bike" },
+    { id: "swim", name: "游泳", met: 8.0, icon: "drop" },
+    { id: "hiit", name: "HIIT", met: 8.0, icon: "flame" },
+    { id: "badminton", name: "羽毛球", met: 5.5, icon: "zap" },
+    { id: "basketball", name: "篮球", met: 6.5, icon: "zap" },
+    { id: "rope", name: "跳绳", met: 10.0, icon: "zap" },
+    { id: "yoga", name: "瑜伽", met: 3.0, icon: "heart" },
+    { id: "elliptical", name: "椭圆机", met: 5.0, icon: "bike" },
+    { id: "row", name: "划船机", met: 7.0, icon: "bike" },
+    { id: "stairs", name: "爬楼", met: 8.8, icon: "arrow-up" }
+  ];
+
+  function exerciseKcal(type, minutes, weight) {
+    const m = METS.find(function (x) { return x.id === type || x.name === type; }) || METS[0];
+    const w = n(weight) || 70;
+    return Math.round(m.met * 3.5 * w / 200 * n(minutes));
+  }
+
+  /* -------------- 历史缺口 -------------- */
+  function recentDeficit(days) {
+    const s = Store.get();
+    const profile = s.profile;
+    let sum = 0, cnt = 0, intakeSum = 0, exSum = 0;
+    for (let i = 0; i < (days || 14); i++) {
+      const dt = U.add(U.today(), -i);
+      const d = s.logs[dt];
+      if (!d) continue;
+      const intake = Store.intake(d);
+      if (intake <= 0) continue;
+      const tdee = bmr(profile, d.weight || profile.weight, d.bodyFat || profile.bodyFat) * profile.activity;
+      const deficit = tdee + Store.burn(d) - intake;
+      sum += deficit; intakeSum += intake; exSum += Store.burn(d); cnt++;
+    }
+    return {
+      days: cnt,
+      avgDeficit: cnt ? sum / cnt : null,
+      avgIntake: cnt ? intakeSum / cnt : null,
+      avgExercise: cnt ? exSum / cnt : 0
+    };
+  }
+
+  /* -------------- 预测 -------------- */
+  function forecast(options) {
+    const opts = options || {};
+    const days = opts.days || 120;
+    const s = Store.get();
+    const profile = s.profile;
+    const body = currentBody();
+    const recent = recentDeficit(14);
+    const t = targets(profile);
+    const useActual = recent.days >= 4;
+    const plannedDeficit = t.plannedDeficit;
+    let dailyDeficit = useActual ? recent.avgDeficit : plannedDeficit;
+    dailyDeficit = clamp(dailyDeficit, -800, 1200);
+    const baseIntake = useActual ? recent.avgIntake : t.targetIntake;
+    const avgExercise = useActual ? recent.avgExercise : 0;
+
+    let weight = body.weight;
+    let bf = body.bodyFat;
+    let fm = weight * bf / 100;
+    let lm = weight - fm;
+    const series = [{ date: U.today(), weight: weight, bf: bf, fm: fm, lm: lm }];
+    let eta = null;
+    const targetBf = n(profile.targetBodyFat);
+    const targetWeight = n(profile.targetWeight);
+    const floorBf = profile.sex === "female" ? 16 : 8;
+    const goalBf = targetBf && targetBf >= floorBf ? targetBf : floorBf;
+    let reached = !!(targetBf && body.bodyFat <= targetBf) ||
+      !!(targetWeight && body.weight <= targetWeight);
+
+    for (let i = 1; i <= days; i++) {
+      if (reached) {
+        series.push({ date: U.add(U.today(), i), weight: weight, bf: bf, fm: fm, lm: lm, deficit: 0 });
+        continue;
+      }
+      const b = bmr(profile, weight, bf);
+      const tdee = b * profile.activity + avgExercise;
+      const deficit = tdee - baseIntake;
+      const fatLoss = deficit / KCAL_PER_KG_FAT;
+      fm = Math.max(1.5, fm - fatLoss);
+      if (deficit > tdee * 0.3) lm = Math.max(20, lm - Math.abs(fatLoss) * 0.15);
+      weight = fm + lm;
+      bf = fm / weight * 100;
+
+      const hitBf = targetBf && targetBf < body.bodyFat && bf <= goalBf;
+      const hitWeight = targetWeight && targetWeight < body.weight && weight <= targetWeight;
+      if (hitBf || hitWeight) {
+        if (hitBf) bf = goalBf;
+        fm = weight * bf / 100;
+        lm = Math.max(20, weight - fm);
+        reached = true;
+      } else if (bf <= floorBf) {
+        bf = floorBf;
+        fm = weight * bf / 100;
+        lm = Math.max(20, weight - fm);
+        reached = true;
+      }
+
+      const item = { date: U.add(U.today(), i), weight: weight, bf: bf, fm: fm, lm: lm, deficit: deficit };
+      series.push(item);
+      if (!eta && reached) eta = item;
+    }
+
+    // 若目标已经达成
+    if (!eta) {
+      if ((targetBf && targetBf >= body.bodyFat) || (targetWeight && targetWeight >= body.weight)) {
+        eta = { date: U.today(), weight: weight, bf: bf };
+      }
+    }
+
+    const weeklyLoss = (series[0].weight - series[Math.min(7, series.length - 1)].weight);
+    const bfDelta4w = series[Math.min(28, series.length - 1)].bf - series[0].bf;
+    return {
+      series: series,
+      eta: eta,
+      weeklyLoss: weeklyLoss,
+      bfDelta4w: bfDelta4w,
+      dailyDeficit: dailyDeficit,
+      baseIntake: baseIntake,
+      avgExercise: avgExercise,
+      basis: useActual ? "actual" : "plan",
+      targetBf: targetBf,
+      targetWeight: targetWeight,
+      goalBf: goalBf,
+      floorBf: floorBf,
+      reached: reached
+    };
+  }
+
+  function fmt(v, d) {
+    if (!isFinite(v)) return "—";
+    return (Math.round(v * Math.pow(10, d === undefined ? 0 : d)) / Math.pow(10, d === undefined ? 0 : d)).toFixed(d === undefined ? 0 : d);
+  }
+
+  window.Nutrition = {
+    KCAL_PER_KG_FAT: KCAL_PER_KG_FAT,
+    bmr: bmr,
+    targets: targets,
+    itemFromFood: itemFromFood,
+    sumItems: sumItems,
+    parseText: parseText,
+    METS: METS,
+    exerciseKcal: exerciseKcal,
+    recentDeficit: recentDeficit,
+    forecast: forecast,
+    currentBody: currentBody,
+    fmt: fmt
+  };
+})();
