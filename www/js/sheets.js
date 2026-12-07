@@ -278,6 +278,61 @@
   }
 
   /* ================= 渲染入口 ================= */
+  function compareVersion(a, b) {
+    const pa = String(a || "").replace(/^v/i, "").split(/[.\-+]/).map(function (x) { return parseInt(x, 10) || 0; });
+    const pb = String(b || "").replace(/^v/i, "").split(/[.\-+]/).map(function (x) { return parseInt(x, 10) || 0; });
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const x = pa[i] || 0, y = pb[i] || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function updateSheet() {
+    const s = App.ui.sheet;
+    const current = (window.App && App.version) || "1.0.1";
+    let body = "";
+    if (s.status === "checking") {
+      body = '<div class="analyzing"><div class="spinner"></div><p>正在读取 GitHub Release…</p></div>';
+    } else {
+      const r = s.result || {};
+      if (!r.ok) {
+        body = '<div class="ai-status warn">' + ic("info") + '<div><b>检查更新失败</b><p>' + esc(r.error || "网络错误") + '</p></div></div>' +
+          '<p class="tiny muted" style="margin-top:12px;line-height:1.7">请确认手机能访问 GitHub。也可以直接打开发布页手动下载。</p>' +
+          '<button class="btn wide" style="margin-top:12px" data-act="open-url" data-url="https://github.com/llyxc-zht/calorie-os/releases/latest">打开发布页</button>';
+      } else {
+        const latest = r.version || "";
+        const cmp = compareVersion(latest, current);
+        if (cmp > 0) {
+          body = '<div class="forecast-big">发现新版本 <small>' + esc(latest) + '</small></div>' +
+            '<p class="small muted" style="margin:6px 0 12px">当前 v' + esc(current) + '，可以下载覆盖安装，记录会保留。</p>';
+        } else if (cmp === 0) {
+          body = '<div class="forecast-big">已是最新版本 <small>v' + esc(current) + '</small></div>' +
+            '<p class="small muted" style="margin:6px 0 12px">你正在使用最新版。</p>';
+        } else {
+          body = '<div class="forecast-big">当前版本较新 <small>v' + esc(current) + '</small></div>' +
+            '<p class="small muted" style="margin:6px 0 12px">GitHub 上的最新发布是 ' + esc(latest) + '。</p>';
+        }
+        if (r.notes) {
+          body += '<div class="ai-status" style="margin-top:12px">' + ic("info") + '<div><b>版本说明</b><div class="tiny" style="margin-top:5px;max-height:180px;overflow:auto;white-space:pre-wrap;line-height:1.6">' + esc(r.notes) + '</div></div></div>';
+        }
+        const buttons = [];
+        if (cmp > 0 && r.apkUrl) {
+          buttons.push('<button class="btn primary" data-act="open-url" data-url="' + esc(r.apkUrl) + '">' + ic("download") + '下载并安装 APK</button>');
+        }
+        if (r.pageUrl) {
+          buttons.push('<button class="btn" data-act="open-url" data-url="' + esc(r.pageUrl) + '">打开发布页</button>');
+        }
+        if (buttons.length) {
+          body += '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">' + buttons.join("") + '</div>';
+        }
+        body += '<p class="tiny muted" style="margin-top:12px;line-height:1.7">下载会在浏览器中完成；安装时请允许「安装未知来源应用」。当前 APK 与新版使用同一签名，覆盖安装会保留本机记录。</p>';
+      }
+    }
+    mount(shell("检查更新", "当前版本 v" + current, body, "", { wide: true }));
+  }
+
   function render() {
     const s = App.ui.sheet;
     if (!s) return;
@@ -286,6 +341,7 @@
     else if (s.type === "weight") weightSheet();
     else if (s.type === "ai") aiSheet();
     else if (s.type === "edit") editSheet();
+    else if (s.type === "update") updateSheet();
   }
 
   /* ================= 引导 ================= */

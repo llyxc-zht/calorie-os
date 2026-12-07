@@ -4,6 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
+  const APP_VERSION = "1.0.1";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -479,10 +480,14 @@
           '</div>' +
 
           '<div class="card" style="margin-top:18px"><div class="card-head"><div class="card-title">' + ic("settings") + '更多</div></div>' +
+            (window.AndroidBridge && typeof AndroidBridge.hasGalleryPermission === "function"
+              ? '<div class="setting-row"><div class="sl"><b>相册读取权限</b><span>' + (AndroidBridge.hasGalleryPermission() ? "已授权，可直接读取本地相册" : "未授权，选择照片时会自动申请") + '</span></div><button class="btn sm" data-act="gallery-permission">' + (AndroidBridge.hasGalleryPermission() ? "已授权" : "授权") + '</button></div>'
+              : '') +
+            '<div class="setting-row"><div class="sl"><b>检查更新</b><span>当前 v' + APP_VERSION + ' · Android 可直接下载新版</span></div><button class="btn sm" data-act="check-update">检查</button></div>' +
             '<div class="setting-row"><div class="sl"><b>主题</b><span>深色更适合晚上记录</span></div>' +
               '<div class="seg" style="width:130px"><button class="' + (state.settings.theme !== "light" ? "active" : "") + '" data-act="set-theme" data-theme="dark">深色</button><button class="' + (state.settings.theme === "light" ? "active" : "") + '" data-act="set-theme" data-theme="light">浅色</button></div></div>' +
             '<div class="setting-row"><div class="sl"><b>重新设置引导</b><span>重新填写身体数据与目标</span></div><button class="btn sm" data-act="restart-onboard">开始</button></div>' +
-            '<div class="setting-row"><div class="sl"><b>版本</b><span>热量管家 v1.0 · 本地优先</span></div><span class="sv">Windows / Android</span></div>' +
+            '<div class="setting-row"><div class="sl"><b>版本</b><span>热量管家 v' + APP_VERSION + ' · 本地优先</span></div><span class="sv">Windows / Android</span></div>' +
             '<p class="tiny muted" style="margin:14px 0 0;line-height:1.7">所有记录保存在本机。AI Key 只存于本机设置中；卸载或清空应用会删除数据，请定期导出备份。</p>' +
           '</div>' +
         '</div>' +
@@ -706,7 +711,40 @@
       Store.Photos.clear();
       location.reload();
     },
-    "restart-onboard": function () { if (window.Sheets) Sheets.onboard(); }
+    "restart-onboard": function () { if (window.Sheets) Sheets.onboard(); },
+    "gallery-permission": function () {
+      if (!(window.AndroidBridge && typeof AndroidBridge.requestGalleryPermission === "function")) return;
+      AndroidBridge.requestGalleryPermission();
+      toast("请在系统弹窗中允许访问照片");
+      setTimeout(function () { render(); }, 1500);
+    },
+    "check-update": function () {
+      if (window.AndroidBridge && typeof AndroidBridge.checkUpdate === "function") {
+        openSheet("update", { status: "checking" });
+        setTimeout(function () {
+          let res;
+          try { res = JSON.parse(AndroidBridge.checkUpdate()); }
+          catch (e) { res = { ok: false, error: String(e && e.message ? e.message : e) }; }
+          const s = ui.sheet;
+          if (!s || s.type !== "update") return;
+          s.status = "done";
+          s.result = res;
+          if (window.Sheets) Sheets.render();
+        }, 60);
+      } else {
+        window.open("https://github.com/llyxc-zht/calorie-os/releases/latest", "_blank");
+        toast("已打开发布页");
+      }
+    },
+    "open-url": function (el) {
+      const url = el.dataset.url;
+      if (!url) return;
+      if (window.AndroidBridge && typeof AndroidBridge.openUrl === "function") {
+        AndroidBridge.openUrl(url);
+      } else {
+        window.open(url, "_blank");
+      }
+    }
   };
 
   document.addEventListener("click", function (e) {
@@ -764,6 +802,7 @@
     setTab: setTab, setDate: setDate, actions: actions, esc: esc, ic: ic, kfmt: kfmt, one: one, n: n, clamp: clamp,
     calc: calc, bodySeries: bodySeries, guessMeal: guessMeal, applyTheme: applyTheme
   };
+  window.App.version = APP_VERSION;
 
   function boot() {
     applyTheme();

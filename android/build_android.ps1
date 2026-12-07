@@ -1,4 +1,4 @@
-﻿param([string]$ProjectPath = '', [string]$ToolsRoot = '')
+param([string]$ProjectPath = '', [string]$ToolsRoot = '')
 $ErrorActionPreference = 'Stop'
 
 $proj = if ($ProjectPath) { $ProjectPath } else { 'C:\Users\Administrator\Desktop\热量管家\android' }
@@ -35,7 +35,7 @@ Write-Output "== aapt2 link =="
     -A (Join-Path $proj 'assets') `
     --auto-add-overlay `
     --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 1 --version-name '1.0'
+    --version-code 2 --version-name '1.0.1'
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Output "== javac =="

@@ -1,5 +1,6 @@
 package com.calorieos.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ContentValues;
@@ -27,6 +28,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -45,9 +47,12 @@ import java.util.Iterator;
 public class MainActivity extends Activity {
 
     private static final String HOST = "calorie.local";
+    private static final String UPDATE_API = "https://api.github.com/repos/llyxc-zht/calorie-os/releases/latest";
     private static final int REQ_FILE = 1001;
+    private static final int REQ_MEDIA_PERMISSION = 1002;
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
+    private ValueCallback<Uri[]> pendingFileCallback;
     private FrameLayout root;
     private TextView splash;
 
@@ -128,7 +133,6 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                              FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
-                fileCallback = callback;
 
                 boolean json = false;
                 String[] accept = params.getAcceptTypes();
@@ -137,16 +141,13 @@ public class MainActivity extends Activity {
                         if (a != null && a.toLowerCase().contains("json")) json = true;
                     }
                 }
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType(json ? "application/json" : "image/*");
-                try {
-                    startActivityForResult(Intent.createChooser(intent, json ? "选择备份文件" : "选择图片"), REQ_FILE);
+
+                if (!json && !hasMediaPermission()) {
+                    pendingFileCallback = callback;
+                    requestMediaPermission();
                     return true;
-                } catch (Exception e) {
-                    fileCallback = null;
-                    return false;
                 }
+                return launchFileChooser(callback, json);
             }
         });
 
@@ -200,6 +201,70 @@ public class MainActivity extends Activity {
         if (p.endsWith(".woff2")) return "font/woff2";
         if (p.endsWith(".woff")) return "font/woff";
         return "application/octet-stream";
+    }
+
+    private boolean launchFileChooser(ValueCallback<Uri[]> callback, boolean json) {
+        fileCallback = callback;
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(json ? "application/json" : "image/*");
+        try {
+            startActivityForResult(Intent.createChooser(intent, json ? "选择备份文件" : "选择图片"), REQ_FILE);
+            return true;
+        } catch (Exception e) {
+            fileCallback = null;
+            try { callback.onReceiveValue(null); } catch (Exception ignored) { }
+            Toast.makeText(this, "无法打开文件选择器", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
+    private boolean hasMediaPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED) {
+                return true;
+            }
+            return Build.VERSION.SDK_INT >= 34 &&
+                    checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED;
+        }
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestMediaPermission() {
+        String[] perms;
+        if (Build.VERSION.SDK_INT >= 34) {
+            perms = new String[]{
+                    Manifest.permission.READ_MEDIA_IMAGES,
+                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            };
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            perms = new String[]{Manifest.permission.READ_MEDIA_IMAGES};
+        } else {
+            perms = new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+        }
+        try {
+            requestPermissions(perms, REQ_MEDIA_PERMISSION);
+        } catch (Exception e) {
+            launchPendingFileChooser();
+        }
+    }
+
+    private void launchPendingFileChooser() {
+        ValueCallback<Uri[]> cb = pendingFileCallback;
+        pendingFileCallback = null;
+        if (cb != null) launchFileChooser(cb, false);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        if (requestCode == REQ_MEDIA_PERMISSION) {
+            if (!hasMediaPermission()) {
+                Toast.makeText(this, "未授予相册权限，仍可通过系统选择器选择图片", Toast.LENGTH_LONG).show();
+            }
+            launchPendingFileChooser();
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     @Override
@@ -312,6 +377,90 @@ public class MainActivity extends Activity {
             } finally {
                 if (conn != null) conn.disconnect();
             }
+        }
+
+        @JavascriptInterface
+        public boolean hasGalleryPermission() {
+            return hasMediaPermission();
+        }
+
+        @JavascriptInterface
+        public void requestGalleryPermission() {
+            runOnUiThread(() -> requestMediaPermission());
+        }
+
+        @JavascriptInterface
+        public String checkUpdate() {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(UPDATE_API).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(40000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "CalorieOS-Android");
+
+                int status = conn.getResponseCode();
+                InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                String text = readAll(is);
+
+                JSONObject res = new JSONObject();
+                if (status >= 400) {
+                    res.put("ok", false);
+                    res.put("status", status);
+                    res.put("error", "GitHub HTTP " + status);
+                    return res.toString();
+                }
+
+                JSONObject root = new JSONObject(text);
+                String tag = root.optString("tag_name", "");
+                res.put("ok", true);
+                res.put("version", tag);
+                res.put("name", root.optString("name", tag));
+                res.put("notes", root.optString("body", ""));
+                res.put("pageUrl", root.optString("html_url", ""));
+                res.put("publishedAt", root.optString("published_at", ""));
+
+                String apkUrl = "";
+                JSONArray assets = root.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject asset = assets.optJSONObject(i);
+                        if (asset == null) continue;
+                        String assetName = asset.optString("name", "");
+                        if (assetName.toLowerCase().endsWith(".apk")) {
+                            apkUrl = asset.optString("browser_download_url", "");
+                            break;
+                        }
+                    }
+                }
+                res.put("apkUrl", apkUrl);
+                return res.toString();
+            } catch (Exception e) {
+                try {
+                    JSONObject res = new JSONObject();
+                    res.put("ok", false);
+                    res.put("error", e.getMessage() == null ? e.toString() : e.getMessage());
+                    return res.toString();
+                } catch (Exception ignored) {
+                    return "{\"ok\":false,\"error\":\"check update failed\"}";
+                }
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        @JavascriptInterface
+        public void openUrl(String url) {
+            if (url == null) return;
+            if (!url.startsWith("https://") && !url.startsWith("http://")) return;
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "无法打开链接", Toast.LENGTH_SHORT).show();
+                }
+            });
         }
 
         @JavascriptInterface
