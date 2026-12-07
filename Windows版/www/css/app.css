@@ -89,9 +89,9 @@ a { color: inherit; }
 .ic.fill { fill: currentColor; stroke: none; }
 
 /* ============ shell ============ */
-.app-shell { display: flex; min-height: 100vh; }
+.app-shell { display: flex; min-height: 100vh; min-height: 100dvh; }
 .sidebar {
-  width: 238px; flex: none; position: sticky; top: 0; height: 100vh;
+  width: 238px; flex: none; position: sticky; top: 0; height: 100vh; height: 100dvh;
   padding: 26px 18px 20px; display: flex; flex-direction: column; gap: 26px;
   border-right: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(255,255,255,.025), transparent 40%);
@@ -465,7 +465,7 @@ a { color: inherit; }
 .sheet-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); opacity: 0; transition: opacity .22s; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .sheet-backdrop.show { opacity: 1; }
 .sheet {
-  width: 100%; max-width: 560px; max-height: min(86vh, 880px); overflow: hidden auto;
+  width: 100%; max-width: 560px; max-height: min(86vh, 880px); max-height: min(86dvh, 880px); overflow: hidden auto;
   border-radius: 26px; border: 1px solid var(--line-strong);
   background: linear-gradient(170deg, #141815, #0e1210 70%);
   box-shadow: 0 40px 100px rgba(0,0,0,.6);
@@ -620,7 +620,7 @@ body.sheet-open { overflow: hidden; }
   .settings-grid { grid-template-columns: 1fr; }
   .chart-canvas-wrap { height: 240px; }
   .sheet-backdrop { padding: 0; align-items: flex-end; }
-  .sheet { max-width: none; max-height: 92vh; border-radius: 26px 26px 0 0; border-bottom: 0; }
+  .sheet { max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 26px 26px 0 0; border-bottom: 0; }
   .sheet-backdrop.show .sheet { transform: none; }
   .form-grid { grid-template-columns: 1fr 1fr; }
   .page-head h1 { font-size: 22px; }

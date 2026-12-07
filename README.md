@@ -4,7 +4,7 @@
 
 ## 下载
 
-- [GitHub Release v1.0.2](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.0.2)（Windows 完整包 / APK / EXE）
+- [GitHub Release v1.0.3](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.0.3)（Windows 完整包 / APK / EXE）
 - [Windows 版（CalorieOS.exe）](Windows版/CalorieOS.exe)
 - [安卓安装包（Android 7.0+）](安卓版/热量管家.apk)
 - [使用说明（AI 配置、数据备份、常见问题）](使用说明.md)

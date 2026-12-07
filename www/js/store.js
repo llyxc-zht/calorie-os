@@ -70,12 +70,15 @@
 
   function merge(base, extra) {
     if (!extra || typeof extra !== "object") return base;
-    Object.keys(base).forEach(function (k) {
-      if (extra[k] === undefined) return;
-      if (base[k] && typeof base[k] === "object" && !Array.isArray(base[k])) {
-        base[k] = merge(base[k], extra[k]);
+    Object.keys(extra).forEach(function (k) {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") return;
+      const v = extra[k];
+      if (v === undefined) return;
+      if (base[k] && typeof base[k] === "object" && !Array.isArray(base[k]) &&
+          v && typeof v === "object" && !Array.isArray(v)) {
+        base[k] = merge(base[k], v);
       } else {
-        base[k] = extra[k];
+        base[k] = v;
       }
     });
     return base;
