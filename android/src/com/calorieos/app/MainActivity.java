@@ -3,15 +3,20 @@ package com.calorieos.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,6 +38,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -50,6 +56,7 @@ public class MainActivity extends Activity {
     private static final String UPDATE_API = "https://api.github.com/repos/llyxc-zht/calorie-os/releases/latest";
     private static final int REQ_FILE = 1001;
     private static final int REQ_MEDIA_PERMISSION = 1002;
+    private static final int REQ_NATIVE_PICK = 1003;
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
     private ValueCallback<Uri[]> pendingFileCallback;
@@ -142,11 +149,8 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                if (!json && !hasMediaPermission()) {
-                    pendingFileCallback = callback;
-                    requestMediaPermission();
-                    return true;
-                }
+                // 不阻塞选择器：系统选择器在未授权时也能临时选图。
+                // 相册权限由「相册读取权限」入口或首次进入拍照页时单独申请。
                 return launchFileChooser(callback, json);
             }
         });
@@ -267,8 +271,40 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
+    private void handleNativePick(Uri uri) {
+        Toast.makeText(this, "正在读取图片…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try (InputStream is = getContentResolver().openInputStream(uri)) {
+                Bitmap bitmap = BitmapFactory.decodeStream(is);
+                if (bitmap == null) throw new Exception("无法解码图片");
+                int max = 1200;
+                int w = bitmap.getWidth(), h = bitmap.getHeight();
+                float scale = Math.min(1f, (float) max / Math.max(w, h));
+                Bitmap out = scale < 1f
+                        ? Bitmap.createScaledBitmap(bitmap, Math.round(w * scale), Math.round(h * scale), true)
+                        : bitmap;
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                out.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+                String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                String js = "window.__nativePickImage&&window.__nativePickImage('data:image/jpeg;base64," + b64 + "')";
+                runOnUiThread(() -> {
+                    if (webView != null) webView.evaluateJavascript(js, null);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "读取图片失败：" + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_NATIVE_PICK) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                handleNativePick(data.getData());
+            }
+            return;
+        }
         if (requestCode == REQ_FILE) {
             Uri[] results = null;
             if (resultCode == RESULT_OK && data != null) {
@@ -376,6 +412,34 @@ public class MainActivity extends Activity {
                 }
             } finally {
                 if (conn != null) conn.disconnect();
+            }
+        }
+
+        @JavascriptInterface
+        public void pickImage() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                try {
+                    startActivityForResult(Intent.createChooser(intent, "选择图片"), REQ_NATIVE_PICK);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "无法打开相册", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getClipboard() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip()) return "";
+                ClipData clip = cm.getPrimaryClip();
+                if (clip == null || clip.getItemCount() == 0) return "";
+                CharSequence text = clip.getItemAt(0).coerceToText(MainActivity.this);
+                return text == null ? "" : text.toString();
+            } catch (Exception e) {
+                return "";
             }
         }
 

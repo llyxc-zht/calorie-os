@@ -9,6 +9,9 @@
 
   function sheetRoot() { return $("#sheet-root"); }
   function mealName(m) { return MEAL_NAMES[m] || m; }
+  function nativePick() {
+    return !!(window.AndroidBridge && typeof AndroidBridge.pickImage === "function");
+  }
 
   function shell(title, sub, body, foot, opts) {
     const o = opts || {};
@@ -76,8 +79,9 @@
           '<div class="pp-actions"><button data-act="food-remove-photo" title="移除">' + ic("x") + '</button></div></div>' +
           '<div class="field" style="margin-top:12px"><label>补充说明（可选）</label><input class="input" id="food-hint" value="' + esc(s.hint) + '" placeholder="例如：这碗面是两人份 / 没吃完一半"></div>' +
           '<button class="btn primary wide" style="margin-top:12px" data-act="food-analyze" ' + (s.busy ? "disabled" : "") + '>' + ic("sparkles") + (s.items.length ? "重新识别" : "开始识别") + '</button>'
-        : '<label class="photo-pick" for="food-photo-file"><div class="pi">' + ic("camera") + '</div><b>拍照或选择图片</b><span>支持相册照片，建议拍清楚餐具和食物</span></label>' +
-          '<input type="file" id="food-photo-file" accept="image/*" hidden>' +
+        : '<div class="photo-pick" ' + (nativePick() ? 'data-act="pick-gallery" ' : '') + 'style="position:relative;overflow:hidden;cursor:pointer"><div class="pi">' + ic("camera") + '</div><b>拍照或选择图片</b><span>' + (nativePick() ? "点击此区域打开相册选择图片" : "支持相册照片，建议拍清楚餐具和食物") + '</span>' +
+          (nativePick() ? '' : '<input type="file" id="food-photo-file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer">') + '</div>' +
+          (nativePick() ? '' : '<button class="btn primary wide" style="margin-top:10px" data-act="pick-gallery">从相册选择图片</button>') +
           (s.busy ? '<div class="analyzing"><div class="spinner"></div><p>正在读取照片…</p></div>' : ''));
       if (s.busy) {
         mode = '<div class="analyzing"><div class="spinner"></div><p>AI 正在识别食物、份量与烹饪油…</p></div>';
@@ -203,7 +207,9 @@
       body += (s.photo
         ? '<div class="photo-preview"><img src="' + s.photo + '" alt="训练截图"><div class="pp-actions"><button data-act="ex-remove-photo">' + ic("x") + '</button></div></div>' +
           '<button class="btn primary wide" style="margin-top:12px" data-act="ex-analyze" ' + (s.busy ? "disabled" : "") + '>' + ic("sparkles") + '识别训练与热量</button>'
-        : '<label class="photo-pick" for="train-photo-file"><div class="pi">' + ic("image") + '</div><b>上传训练截图</b><span>支持 Apple 健身、Keep、训记、华为运动健康等</span></label><input type="file" id="train-photo-file" accept="image/*" hidden>');
+        : '<div class="photo-pick" ' + (nativePick() ? 'data-act="pick-gallery" ' : '') + 'style="position:relative;overflow:hidden;cursor:pointer"><div class="pi">' + ic("image") + '</div><b>上传训练截图</b><span>' + (nativePick() ? "点击此区域打开相册选择截图" : "支持 Apple 健身、Keep、训记、华为运动健康等") + '</span>' +
+          (nativePick() ? '' : '<input type="file" id="train-photo-file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer">') + '</div>' +
+          (nativePick() ? '' : '<button class="btn primary wide" style="margin-top:10px" data-act="pick-gallery">从相册选择截图</button>'));
       if (s.busy) body += '<div class="analyzing"><div class="spinner"></div><p>正在读取截图里的训练与消耗…</p></div>';
       if (s.error) body += '<div class="ai-status warn">' + ic("info") + '<div><b>识别失败</b><p>' + esc(s.error) + '</p></div></div>';
       if (s.workouts.length) {
@@ -249,7 +255,11 @@
       '<div class="field full"><label>服务商预设</label><select class="select" id="ai-preset" data-change="ai-preset">' + options + '</select></div>' +
       '<div class="field full"><label>接口地址 Base URL</label><input class="input" id="ai-base" value="' + esc(cfg.baseUrl) + '" placeholder="https://.../v1"></div>' +
       '<div class="field full"><label>模型名称</label><input class="input" id="ai-model" value="' + esc(cfg.model) + '" placeholder="如 glm-4v-plus / qwen-vl-max-latest"></div>' +
-      '<div class="field full"><label>API Key</label><input class="input" id="ai-key" type="password" value="' + esc(cfg.apiKey) + '" placeholder="sk-..."></div>' +
+      '<div class="field full"><label>API Key</label>' +
+        '<div style="display:flex;gap:8px"><input class="input" id="ai-key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(cfg.apiKey) + '" placeholder="rk_... / sk-...">' +
+        '<button class="btn sm" style="flex:none" data-act="paste-key">粘贴</button></div>' +
+        '<div class="tiny muted" style="margin-top:5px">普通输入框，Android 可直接长按粘贴，或点「粘贴」读取剪贴板。</div>' +
+      '</div>' +
       '</div>' +
       '<div class="ai-status" style="margin-top:14px">' + ic("lock") + '<div><b>Key 只保存在本机</b><p>请求由 App 直接发往你填写的接口，不经过任何中转服务器。照片仅用于本次识别。</p></div></div>' +
       '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" data-act="ai-test" ' + (s.testing ? "disabled" : "") + '>' + (s.testing ? "测试中…" : "测试连接") + '</button>' +
@@ -523,6 +533,16 @@
 
   /* ================= 动作 ================= */
   const actions = {
+    "pick-gallery": function () {
+      const s = App.ui.sheet;
+      if (window.AndroidBridge && typeof AndroidBridge.pickImage === "function") {
+        AndroidBridge.pickImage();
+        return;
+      }
+      const id = s && s.type === "exercise" ? "train-photo-file" : "food-photo-file";
+      const inp = document.getElementById(id);
+      if (inp) inp.click();
+    },
     "food-mode": function (el) {
       const s = App.ui.sheet;
       s.mode = el.dataset.mode;
@@ -731,8 +751,27 @@
       App.toast("身体数据已记录");
     },
 
-    "ai-test": async function () {
-      const s = App.ui.sheet;
+    "paste-key": function () {      const input = $("#ai-key");
+      if (!input) return;
+      const apply = function (text) {
+        if (!text || !String(text).trim()) { App.toast("剪贴板为空，或系统限制了剪贴板读取", "error"); return; }
+        input.value = String(text).trim();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        App.toast("已从剪贴板粘贴");
+      };
+      if (window.AndroidBridge && typeof AndroidBridge.getClipboard === "function") {
+        apply(AndroidBridge.getClipboard());
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(apply).catch(function () {
+          App.toast("无法读取剪贴板，请长按输入框手动粘贴", "error");
+        });
+        return;
+      }
+      App.toast("请长按输入框手动粘贴", "error");
+    },
+    "ai-test": async function () {      const s = App.ui.sheet;
       if (s.testing) return;
       readAIForm();
       if (!AI.ready()) { s.testResult = "请先填写 Base URL、模型和 API Key"; render(); return; }
@@ -924,6 +963,24 @@
     if (!it) return;
     App.openSheet("edit", { date: date, meal: meal, item: Object.assign({}, it), orig: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c) } });
   }
+
+  window.__nativePickImage = function (dataUrl) {
+    const s = App.ui.sheet;
+    if (!s || !dataUrl) return;
+    if (s.type === "food") {
+      s.photo = dataUrl;
+      s.items = [];
+      s.error = "";
+    } else if (s.type === "exercise") {
+      s.photo = dataUrl;
+      s.workouts = [];
+      s.error = "";
+    } else {
+      return;
+    }
+    if (window.Sheets) Sheets.render();
+    if (window.App) App.toast("图片已选择，可以开始识别");
+  };
 
   window.Sheets = {
     render: render,
