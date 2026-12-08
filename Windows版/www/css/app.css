@@ -640,3 +640,23 @@ body.sheet-open { overflow: hidden; }
   .quick-btn { padding: 11px; }
   .quick-btn .qic { width: 32px; height: 32px; }
 }
+
+/* Android：无论设备/模拟器报告多宽的 CSS 视口，都强制手机单列布局 */
+html.android .sidebar { display: none !important; }
+html.android .tabbar { display: flex !important; }
+html.android .topbar { height: 66px; padding: 0 18px; }
+html.android .view { padding: 4px 18px 100px; max-width: none; }
+html.android .hero { grid-template-columns: 1fr; gap: 20px; }
+html.android .ring-wrap { width: 230px; height: 230px; }
+html.android .quick-row { grid-template-columns: 1fr 1fr; }
+html.android .dash-grid,
+html.android .diary-layout,
+html.android .trend-layout,
+html.android .settings-grid { grid-template-columns: 1fr; }
+html.android .diary-right { order: -1; }
+html.android .trend-kpis,
+html.android .diary-summary { grid-template-columns: 1fr 1fr; }
+html.android .chart-canvas-wrap { height: 240px; }
+html.android .sheet-backdrop { padding: 0; align-items: flex-end; }
+html.android .sheet { max-width: none; max-height: 92dvh; border-radius: 26px 26px 0 0; border-bottom: 0; }
+html.android .top-actions .icon-btn[data-act="open-ai"] { display: none; }

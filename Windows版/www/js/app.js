@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.5";
+  const APP_VERSION = "1.0.6";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -868,6 +868,7 @@
   window.App.version = APP_VERSION;
 
   function boot() {
+    if (window.AndroidBridge) document.documentElement.classList.add("android");
     applyTheme();
     if (!state.onboarded && window.Sheets) {
       setTimeout(function () { Sheets.onboard(); }, 250);
