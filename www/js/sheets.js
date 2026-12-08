@@ -349,12 +349,12 @@
             '<p>下载由系统 DownloadManager 完成，通知栏也能看到进度；完成后会自动打开安装界面。</p></div></div>';
         }
         if (s.downloaded) {
-          body += '<div class="ai-status" style="margin-top:14px">' + ic("check") + '<div><b>下载完成</b><p>已自动打开系统安装界面；若没有弹出，请到通知栏点击「热量管家更新」。</p></div></div>';
+          body += '<div class="ai-status" style="margin-top:14px">' + ic("check") + '<div><b>下载完成</b><p>已触发系统安装界面；若没有弹出，请在系统设置中允许「热量管家」安装未知应用后重试。</p></div></div>';
         }
         if (s.downloadError) {
           body += '<div class="ai-status warn" style="margin-top:14px">' + ic("info") + '<div><b>下载失败</b><p>' + esc(s.downloadError) + '</p></div></div>';
         }
-        body += '<p class="tiny muted" style="margin-top:12px;line-height:1.7">下载会在浏览器中完成；安装时请允许「安装未知来源应用」。当前 APK 与新版使用同一签名，覆盖安装会保留本机记录。</p>';
+        body += '<p class="tiny muted" style="margin-top:12px;line-height:1.7">下载在 App 内完成，通知栏可看进度；安装时请允许「热量管家」安装未知应用。同签名覆盖安装会保留本机记录。</p>';
       }
     }
     mount(shell("检查更新", "当前版本 v" + current, body, "", { wide: true }));
