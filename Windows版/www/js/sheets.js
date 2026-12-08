@@ -333,14 +333,26 @@
           body += '<div class="ai-status" style="margin-top:12px">' + ic("info") + '<div><b>版本说明</b><div class="tiny" style="margin-top:5px;max-height:180px;overflow:auto;white-space:pre-wrap;line-height:1.6">' + esc(r.notes) + '</div></div></div>';
         }
         const buttons = [];
-        if (cmp > 0 && r.apkUrl) {
-          buttons.push('<button class="btn primary" data-act="open-url" data-url="' + esc(r.apkUrl) + '">' + ic("download") + '下载并安装 APK</button>');
+        if (cmp > 0 && r.apkUrl && !s.downloading && !s.downloaded) {
+          buttons.push('<button class="btn primary" data-act="update-download">' + ic("download") + '下载并安装 APK</button>');
         }
         if (r.pageUrl) {
           buttons.push('<button class="btn" data-act="open-url" data-url="' + esc(r.pageUrl) + '">打开发布页</button>');
         }
         if (buttons.length) {
           body += '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">' + buttons.join("") + '</div>';
+        }
+        if (s.downloading) {
+          const pct = Math.max(0, Math.min(100, s.downloadPct || 0));
+          body += '<div class="ai-status" style="margin-top:14px">' + ic("download") + '<div><b>正在下载更新 <span id="dl-pct">' + pct + '%</span></b>' +
+            '<div class="progress-track" style="width:100%;margin-top:7px"><i id="dl-bar" style="width:' + pct + '%;animation:none"></i></div>' +
+            '<p>下载由系统 DownloadManager 完成，通知栏也能看到进度；完成后会自动打开安装界面。</p></div></div>';
+        }
+        if (s.downloaded) {
+          body += '<div class="ai-status" style="margin-top:14px">' + ic("check") + '<div><b>下载完成</b><p>已自动打开系统安装界面；若没有弹出，请到通知栏点击「热量管家更新」。</p></div></div>';
+        }
+        if (s.downloadError) {
+          body += '<div class="ai-status warn" style="margin-top:14px">' + ic("info") + '<div><b>下载失败</b><p>' + esc(s.downloadError) + '</p></div></div>';
         }
         body += '<p class="tiny muted" style="margin-top:12px;line-height:1.7">下载会在浏览器中完成；安装时请允许「安装未知来源应用」。当前 APK 与新版使用同一签名，覆盖安装会保留本机记录。</p>';
       }

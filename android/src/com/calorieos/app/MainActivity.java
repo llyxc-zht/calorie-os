@@ -3,11 +3,16 @@ package com.calorieos.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -16,6 +21,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
@@ -62,6 +68,17 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFileCallback;
     private FrameLayout root;
     private TextView splash;
+    private DownloadManager downloadManager;
+    private long updateDownloadId = -1;
+    private long pendingInstallId = -1;
+    private BroadcastReceiver downloadReceiver;
+    private volatile int updateStatus = 0;
+    private volatile int updatePercent = 0;
+    private volatile long updateBytes = 0;
+    private volatile long updateTotal = -1;
+    private volatile String updateError = "";
+    private volatile File updateFile = null;
+    private volatile boolean updateRunning = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -171,6 +188,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setContentView(root);
+        initDownloadManager();
 
         if (Build.VERSION.SDK_INT < 29 &&
                 checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
@@ -346,8 +364,82 @@ public class MainActivity extends Activity {
                 });
     }
 
+    private void initDownloadManager() {
+        downloadManager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        downloadReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (DownloadManager.ACTION_DOWNLOAD_COMPLETE.equals(intent.getAction())) {
+                    long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                    if (id != -1 && id == updateDownloadId) {
+                        updateDownloadId = -1;
+                        installDownloadedApk(id);
+                    }
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(downloadReceiver, filter);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean canInstallPackages() {
+        return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls();
+    }
+
+    private void installDownloadedApk(long id) {
+        if (!canInstallPackages()) {
+            pendingInstallId = id;
+            Toast.makeText(this, "请允许「热量管家」安装未知应用，返回后会自动继续", Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                Toast.makeText(this, "请到系统设置中允许安装未知应用", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        if (updateFile == null || !updateFile.exists()) {
+            Toast.makeText(this, "更新包还没有准备好，请稍后再试", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Uri uri = Uri.parse("content://com.calorieos.app.update/update.apk");
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri, "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(install);
+        } catch (Exception e) {
+            Toast.makeText(this, "无法打开安装界面：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingInstallId != -1) {
+            long id = pendingInstallId;
+            pendingInstallId = -1;
+            if (canInstallPackages()) {
+                installDownloadedApk(id);
+            } else {
+                Toast.makeText(this, "仍未开启安装未知应用权限，更新包已下载，可稍后重试", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        try {
+            if (downloadReceiver != null) unregisterReceiver(downloadReceiver);
+        } catch (Exception ignored) {
+        }
         try {
             if (webView != null) {
                 webView.removeJavascriptInterface("AndroidBridge");
@@ -472,6 +564,93 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void requestGalleryPermission() {
             runOnUiThread(() -> requestMediaPermission());
+        }
+
+        @JavascriptInterface
+        public String downloadUpdate(final String url, String filename) {
+            try {
+                if (updateRunning) {
+                    JSONObject res = new JSONObject();
+                    res.put("ok", false);
+                    res.put("error", "正在下载，请稍候");
+                    return res.toString();
+                }
+                updateRunning = true;
+                updateStatus = 2;
+                updatePercent = 0;
+                updateBytes = 0;
+                updateTotal = -1;
+                updateError = "";
+                new Thread(() -> {
+                    HttpURLConnection conn = null;
+                    try {
+                        conn = (HttpURLConnection) new URL(url).openConnection();
+                        conn.setInstanceFollowRedirects(true);
+                        conn.setConnectTimeout(20000);
+                        conn.setReadTimeout(120000);
+                        conn.setRequestProperty("User-Agent", "CalorieOS-Android");
+                        conn.setRequestProperty("Accept", "application/octet-stream");
+                        int code = conn.getResponseCode();
+                        if (code >= 400) throw new IOException("HTTP " + code);
+                        long total = conn.getContentLengthLong();
+                        updateTotal = total;
+                        File file = new File(getCacheDir(), "update.apk");
+                        try (InputStream is = conn.getInputStream();
+                             FileOutputStream fos = new FileOutputStream(file)) {
+                            byte[] buf = new byte[8192];
+                            long read = 0;
+                            int n;
+                            while ((n = is.read(buf)) > 0) {
+                                fos.write(buf, 0, n);
+                                read += n;
+                                updateBytes = read;
+                                updatePercent = total > 0 ? (int) Math.min(100, read * 100 / total) : 0;
+                            }
+                        }
+                        updateFile = file;
+                        updatePercent = 100;
+                        updateStatus = 8;
+                        runOnUiThread(() -> installDownloadedApk(1));
+                    } catch (Exception e) {
+                        updateStatus = 16;
+                        updateError = e.getMessage() == null ? e.toString() : e.getMessage();
+                    } finally {
+                        updateRunning = false;
+                        if (conn != null) conn.disconnect();
+                    }
+                }).start();
+                JSONObject res = new JSONObject();
+                res.put("ok", true);
+                res.put("id", 1);
+                return res.toString();
+            } catch (Exception e) {
+                updateRunning = false;
+                try {
+                    JSONObject res = new JSONObject();
+                    res.put("ok", false);
+                    res.put("error", e.getMessage() == null ? e.toString() : e.getMessage());
+                    return res.toString();
+                } catch (Exception ignored) {
+                    return "{\"ok\":false,\"error\":\"download failed\"}";
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public String getDownloadStatus(long id) {
+            try {
+                JSONObject res = new JSONObject();
+                res.put("ok", true);
+                res.put("status", updateStatus);
+                res.put("percent", updatePercent);
+                res.put("bytes", updateBytes);
+                res.put("total", updateTotal);
+                res.put("reason", updateStatus == 16 ? 1 : 0);
+                res.put("error", updateError);
+                return res.toString();
+            } catch (Exception e) {
+                return "{\"ok\":false,\"error\":\"status failed\"}";
+            }
         }
 
         @JavascriptInterface

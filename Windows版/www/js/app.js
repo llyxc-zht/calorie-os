@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.4";
+  const APP_VERSION = "1.0.5";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -605,6 +605,10 @@
   }
 
   function closeSheet() {
+    if (ui.sheet && ui.sheet.poll) {
+      clearInterval(ui.sheet.poll);
+      ui.sheet.poll = null;
+    }
     if (ui.sheet && ui.sheet.type === "ai" && window.Sheets && Sheets.persistAI) {
       try { Sheets.persistAI(); } catch (e) { }
     }
@@ -744,6 +748,65 @@
       } else {
         window.open(url, "_blank");
       }
+    },
+    "update-download": function () {
+      const s = ui.sheet;
+      if (!s || !s.result || !s.result.apkUrl) return;
+      if (!(window.AndroidBridge && typeof AndroidBridge.downloadUpdate === "function")) {
+        const url = s.result.apkUrl;
+        if (window.AndroidBridge && typeof AndroidBridge.openUrl === "function") AndroidBridge.openUrl(url);
+        else window.open(url, "_blank");
+        return;
+      }
+      let filename = String(s.result.apkUrl).split("/").pop().split("?")[0];
+      if (!filename) filename = "CalorieOS-" + APP_VERSION + ".apk";
+      let res;
+      try { res = JSON.parse(AndroidBridge.downloadUpdate(s.result.apkUrl, filename)); }
+      catch (e) { res = { ok: false, error: String(e && e.message ? e.message : e) }; }
+      if (!res.ok) {
+        s.downloadError = res.error || "无法开始下载";
+        if (window.Sheets) Sheets.render();
+        return;
+      }
+      s.downloading = true;
+      s.downloaded = false;
+      s.downloadError = "";
+      s.downloadPct = 0;
+      s.downloadId = res.id;
+      if (s.poll) clearInterval(s.poll);
+      s.poll = setInterval(function () {
+        const cur = ui.sheet;
+        if (!cur || cur.type !== "update") {
+          clearInterval(s.poll);
+          s.poll = null;
+          return;
+        }
+        let st;
+        try { st = JSON.parse(AndroidBridge.getDownloadStatus(cur.downloadId)); }
+        catch (e) { return; }
+        if (!st || !st.ok) return;
+        cur.downloadPct = st.percent || 0;
+        const pctEl = document.getElementById("dl-pct");
+        if (pctEl) pctEl.textContent = cur.downloadPct + "%";
+        const bar = document.getElementById("dl-bar");
+        if (bar) bar.style.width = cur.downloadPct + "%";
+        if (st.status === 8) {
+          clearInterval(s.poll);
+          s.poll = null;
+          cur.downloading = false;
+          cur.downloaded = true;
+          cur.downloadPct = 100;
+          if (window.Sheets) Sheets.render();
+          toast("下载完成，正在打开安装界面…");
+        } else if (st.status === 16) {
+          clearInterval(s.poll);
+          s.poll = null;
+          cur.downloading = false;
+          cur.downloadError = "下载失败（系统原因码 " + st.reason + "）";
+          if (window.Sheets) Sheets.render();
+        }
+      }, 600);
+      if (window.Sheets) Sheets.render();
     }
   };
 

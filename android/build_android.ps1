@@ -35,14 +35,15 @@ Write-Output "== aapt2 link =="
     -A (Join-Path $proj 'assets') `
     --auto-add-overlay `
     --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 5 --version-name '1.0.4'
+    --version-code 6 --version-name '1.0.5'
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Output "== javac =="
 $rjava = Join-Path $build 'gen\com\calorieos\app\R.java'
+$javaSources = Get-ChildItem (Join-Path $proj 'src\com\calorieos\app') -Filter '*.java' | ForEach-Object { $_.FullName }
 & (Join-Path $jdk 'bin\javac.exe') -encoding UTF-8 -source 8 -target 8 -Xlint:-options `
     -classpath $platform -d (Join-Path $build 'classes') `
-    $rjava (Join-Path $proj 'src\com\calorieos\app\MainActivity.java')
+    $rjava @javaSources
 if ($LASTEXITCODE -ne 0) { throw 'javac failed' }
 
 Write-Output "== d8 =="
