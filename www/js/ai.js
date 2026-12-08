@@ -39,6 +39,24 @@
   let seq = 0;
   const pending = new Map();
   let bridgeReady = false;
+  let androidSeq = 0;
+  const androidPending = new Map();
+  let androidAsyncReady = false;
+
+  function initAndroidAsync() {
+    if (androidAsyncReady) return;
+    androidAsyncReady = true;
+    window.__nativeHttpResult = function (id, raw) {
+      const p = androidPending.get(id);
+      if (!p) return;
+      androidPending.delete(id);
+      clearTimeout(p.timer);
+      let res;
+      try { res = JSON.parse(raw); } catch (e) { p.reject(new Error("原生返回数据异常")); return; }
+      if (res.error) p.reject(new Error(res.error));
+      else p.resolve({ status: res.status, body: res.body });
+    };
+  }
 
   function initBridge() {
     if (bridgeReady) return;
@@ -81,6 +99,24 @@
       });
       window.chrome.webview.postMessage({ type: "http", id: id, url: url, headers: headers, body: body });
       return p;
+    }
+    if (window.AndroidBridge && typeof window.AndroidBridge.requestAsync === "function") {
+      initAndroidAsync();
+      const id = "a" + (++androidSeq);
+      return new Promise(function (resolve, reject) {
+        const timer = setTimeout(function () {
+          androidPending.delete(id);
+          reject(new Error("请求超时，请检查网络"));
+        }, 120000);
+        androidPending.set(id, { resolve: resolve, reject: reject, timer: timer });
+        try {
+          window.AndroidBridge.requestAsync(JSON.stringify({ id: id, url: url, headers: headers, body: body }));
+        } catch (e) {
+          androidPending.delete(id);
+          clearTimeout(timer);
+          reject(new Error("原生网络请求失败：" + (e && e.message ? e.message : e)));
+        }
+      });
     }
     if (window.AndroidBridge && typeof window.AndroidBridge.request === "function") {
       let raw;

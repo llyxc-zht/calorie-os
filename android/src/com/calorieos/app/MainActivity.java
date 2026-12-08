@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(true);
         s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(true);
+        s.setLoadWithOverviewMode(false);
         s.setTextZoom(100);
         s.setLoadsImagesAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -363,6 +363,24 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String request(String payload) {
+            return doRequest(payload);
+        }
+
+        @JavascriptInterface
+        public void requestAsync(String payload) {
+            new Thread(() -> {
+                String result = doRequest(payload);
+                String id = "";
+                try { id = new JSONObject(payload).optString("id", ""); } catch (Exception ignored) { }
+                final String js = "window.__nativeHttpResult&&window.__nativeHttpResult(" +
+                        JSONObject.quote(id) + "," + JSONObject.quote(result) + ")";
+                runOnUiThread(() -> {
+                    if (webView != null) webView.evaluateJavascript(js, null);
+                });
+            }).start();
+        }
+
+        private String doRequest(String payload) {
             HttpURLConnection conn = null;
             try {
                 JSONObject o = new JSONObject(payload);

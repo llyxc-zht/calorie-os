@@ -12,6 +12,9 @@
   function nativePick() {
     return !!(window.AndroidBridge && typeof AndroidBridge.pickImage === "function");
   }
+  function analyzingBlock(text) {
+    return '<div class="analyzing"><div class="spinner"></div><b>AI 正在识别…</b><p>' + text + '</p><div class="progress-track"><i></i></div></div>';
+  }
 
   function shell(title, sub, body, foot, opts) {
     const o = opts || {};
@@ -82,15 +85,15 @@
         : '<div class="photo-pick" ' + (nativePick() ? 'data-act="pick-gallery" ' : '') + 'style="position:relative;overflow:hidden;cursor:pointer"><div class="pi">' + ic("camera") + '</div><b>拍照或选择图片</b><span>' + (nativePick() ? "点击此区域打开相册选择图片" : "支持相册照片，建议拍清楚餐具和食物") + '</span>' +
           (nativePick() ? '' : '<input type="file" id="food-photo-file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer">') + '</div>' +
           (nativePick() ? '' : '<button class="btn primary wide" style="margin-top:10px" data-act="pick-gallery">从相册选择图片</button>') +
-          (s.busy ? '<div class="analyzing"><div class="spinner"></div><p>正在读取照片…</p></div>' : ''));
+          (s.busy ? analyzingBlock("正在读取照片并准备识别…") : ''));
       if (s.busy) {
-        mode = '<div class="analyzing"><div class="spinner"></div><p>AI 正在识别食物、份量与烹饪油…</p></div>';
+        mode = analyzingBlock("正在拆解食物、估算份量与烹饪油，通常 5–20 秒…");
       }
-      if (s.busy && s.photo) mode = '<div class="photo-preview"><img src="' + s.photo + '" alt="餐食照片"></div><div class="analyzing"><div class="spinner"></div><p>AI 正在识别食物、份量与烹饪油…</p></div>';
+      if (s.busy && s.photo) mode = '<div class="photo-preview"><img src="' + s.photo + '" alt="餐食照片"></div>' + analyzingBlock("正在拆解食物、估算份量与烹饪油，通常 5–20 秒…");
     } else if (s.mode === "text") {
       mode += '<div class="field"><label>这餐吃了什么？</label><textarea class="textarea" id="food-text" placeholder="例如：一碗米饭、一份番茄炒蛋、一杯无糖豆浆&#10;也可以写：两个鸡蛋、200g 鸡胸肉、半碗西兰花">' + esc(s.text) + '</textarea></div>' +
         '<button class="btn primary wide" style="margin-top:12px" data-act="food-analyze" ' + (s.busy ? "disabled" : "") + '>' + ic("sparkles") + (AI.ready() ? "AI 估算营养" : "用本地食物库估算") + '</button>' +
-        (s.busy ? '<div class="analyzing"><div class="spinner"></div><p>正在拆解食物与份量…</p></div>' : '');
+        (s.busy ? analyzingBlock("正在拆解食物与份量，通常 5–20 秒…") : '');
       if (s.unknown && s.unknown.length) {
         mode += '<div class="ai-status warn">' + ic("info") + '<div><b>这些没认出来</b><p>' + s.unknown.map(esc).join("、") + '，可以改用搜索添加。</p></div></div>';
       }
@@ -115,10 +118,12 @@
 
     if (s.items.length) {
       const t = totalOf(s.items);
-      mode += '<div class="result-list">' + s.items.map(function (it, i) {
+      mode += '<div class="tiny muted" style="margin:2px 0 6px">AI 估算结果 · 点右侧铅笔可单独改菜名、份量和营养</div>' +
+        '<div class="result-list">' + s.items.map(function (it, i) {
         return '<div class="result-item"><div class="ri-main"><b>' + esc(it.name) + '</b><span class="ri-macros">' + one(it.p) + 'P · ' + one(it.f) + 'F · ' + one(it.c) + 'C</span></div>' +
           '<input class="grams" type="number" inputmode="decimal" data-change="food-grams" data-i="' + i + '" value="' + Math.round(n(it.grams)) + '"><span class="g-unit">g</span>' +
           '<div class="ri-kcal">' + kfmt(it.kcal) + '<span class="tiny muted"> kcal</span></div>' +
+          '<button class="ri-del" data-act="food-edit-result" data-i="' + i + '" title="编辑">' + ic("pencil") + '</button>' +
           '<button class="ri-del" data-act="food-del-item" data-i="' + i + '">' + ic("trash") + '</button></div>';
       }).join("") + '</div>' +
         '<div class="result-total"><div><div class="rt-k">合计</div><div class="rt-m" id="food-total-macro">蛋白 ' + one(t.p) + ' · 脂肪 ' + one(t.f) + ' · 碳水 ' + one(t.c) + '</div></div>' +
@@ -210,7 +215,7 @@
         : '<div class="photo-pick" ' + (nativePick() ? 'data-act="pick-gallery" ' : '') + 'style="position:relative;overflow:hidden;cursor:pointer"><div class="pi">' + ic("image") + '</div><b>上传训练截图</b><span>' + (nativePick() ? "点击此区域打开相册选择截图" : "支持 Apple 健身、Keep、训记、华为运动健康等") + '</span>' +
           (nativePick() ? '' : '<input type="file" id="train-photo-file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer">') + '</div>' +
           (nativePick() ? '' : '<button class="btn primary wide" style="margin-top:10px" data-act="pick-gallery">从相册选择截图</button>'));
-      if (s.busy) body += '<div class="analyzing"><div class="spinner"></div><p>正在读取截图里的训练与消耗…</p></div>';
+      if (s.busy) body += analyzingBlock("正在读取截图里的训练与消耗…");
       if (s.error) body += '<div class="ai-status warn">' + ic("info") + '<div><b>识别失败</b><p>' + esc(s.error) + '</p></div></div>';
       if (s.workouts.length) {
         body += '<div class="result-list">' + s.workouts.map(function (w, i) {
@@ -343,6 +348,23 @@
     mount(shell("检查更新", "当前版本 v" + current, body, "", { wide: true }));
   }
 
+  function resultEditSheet() {
+    const s = App.ui.sheet;
+    const it = s.item;
+    const body = '<div class="form-grid">' +
+      '<div class="field full"><label>菜品名称</label><input class="input" id="re-name" value="' + esc(it.name) + '"></div>' +
+      '<div class="field"><label>份量</label><div class="input-group"><input class="input" id="re-grams" data-change="re-grams" type="number" value="' + Math.round(n(it.grams)) + '"><span class="unit">g</span></div></div>' +
+      '<div class="field"><label>热量</label><div class="input-group"><input class="input" id="re-kcal" type="number" value="' + Math.round(n(it.kcal)) + '"><span class="unit">kcal</span></div></div>' +
+      '<div class="field"><label>蛋白质</label><div class="input-group"><input class="input" id="re-p" type="number" step="0.1" value="' + one(it.p) + '"><span class="unit">g</span></div></div>' +
+      '<div class="field"><label>脂肪</label><div class="input-group"><input class="input" id="re-f" type="number" step="0.1" value="' + one(it.f) + '"><span class="unit">g</span></div></div>' +
+      '<div class="field"><label>碳水</label><div class="input-group"><input class="input" id="re-c" type="number" step="0.1" value="' + one(it.c) + '"><span class="unit">g</span></div></div>' +
+      '</div>' +
+      '<p class="tiny muted" style="margin:10px 0 0;line-height:1.65">改份量会自动按比例换算营养；也可以单独改菜名和营养值。只影响这一次识别结果，保存后才会写入当天饮食。</p>' +
+      '<button class="btn danger wide" style="margin-top:14px" data-act="result-edit-delete">' + ic("trash") + '删除这一项</button>';
+    mount(shell("编辑识别结果", "第 " + (s.index + 1) + " 项 · 只影响本次记录", body,
+      '<button class="btn" data-act="result-edit-back">返回</button><button class="btn primary" data-act="result-edit-save">保存这一项</button>', { wide: true }));
+  }
+
   function render() {
     const s = App.ui.sheet;
     if (!s) return;
@@ -351,6 +373,7 @@
     else if (s.type === "weight") weightSheet();
     else if (s.type === "ai") aiSheet();
     else if (s.type === "edit") editSheet();
+    else if (s.type === "result-edit") resultEditSheet();
     else if (s.type === "update") updateSheet();
   }
 
@@ -564,6 +587,46 @@
       const s = App.ui.sheet;
       s.items.splice(+el.dataset.i, 1);
       render();
+    },
+    "food-edit-result": function (el) {
+      const s = App.ui.sheet;
+      const i = +el.dataset.i;
+      const it = s.items[i];
+      if (!it) return;
+      App.openSheet("result-edit", {
+        food: s,
+        index: i,
+        item: Object.assign({}, it),
+        orig: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c) }
+      });
+    },
+    "result-edit-back": function () {
+      const s = App.ui.sheet;
+      if (s && s.food) { App.ui.sheet = s.food; Sheets.render(); }
+    },
+    "result-edit-save": function () {
+      const s = App.ui.sheet;
+      if (!s || !s.food) return;
+      const it = s.item;
+      it.name = (($("#re-name") || {}).value || it.name).trim() || it.name;
+      it.grams = App.clamp(n(($("#re-grams") || {}).value), 1, 3000);
+      it.kcal = Math.max(0, Math.round(n(($("#re-kcal") || {}).value)));
+      it.p = Math.max(0, n(($("#re-p") || {}).value));
+      it.f = Math.max(0, n(($("#re-f") || {}).value));
+      it.c = Math.max(0, n(($("#re-c") || {}).value));
+      if (!it.kcal && (it.p || it.f || it.c)) it.kcal = Math.round(it.p * 4 + it.f * 9 + it.c * 4);
+      s.food.items[s.index] = it;
+      App.ui.sheet = s.food;
+      Sheets.render();
+      App.toast("已更新这一项");
+    },
+    "result-edit-delete": function () {
+      const s = App.ui.sheet;
+      if (!s || !s.food) return;
+      s.food.items.splice(s.index, 1);
+      App.ui.sheet = s.food;
+      Sheets.render();
+      App.toast("已删除这一项");
     },
     "food-analyze": async function () {
       const s = App.ui.sheet;
@@ -911,6 +974,18 @@
     if (el.dataset.change === "ex-ai-kcal") {
       const w = s.workouts[+el.dataset.i];
       if (w) { w.kcal = Math.round(n(el.value)); }
+      return;
+    }
+    if (el.dataset.change === "re-grams") {
+      const g = n(el.value);
+      const base = s.orig;
+      if (base && g > 0) {
+        const k = g / Math.max(1, base.grams);
+        $("#re-kcal").value = Math.round(base.kcal * k);
+        $("#re-p").value = one(base.p * k);
+        $("#re-f").value = one(base.f * k);
+        $("#re-c").value = one(base.c * k);
+      }
       return;
     }
     if (el.dataset.change === "edit-grams") {
