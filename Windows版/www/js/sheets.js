@@ -118,7 +118,7 @@
 
     if (s.items.length) {
       const t = totalOf(s.items);
-      mode += '<div class="tiny muted" style="margin:2px 0 6px">AI 估算结果 · 点右侧铅笔可单独改菜名、份量和营养</div>' +
+      mode += '<div class="tiny muted" style="margin:2px 0 6px">AI 估算结果 · 参考中国食物成分表 / USDA FoodData Central · 点右侧铅笔可单独改</div>' +
         '<div class="result-list">' + s.items.map(function (it, i) {
         return '<div class="result-item"><div class="ri-main"><b>' + esc(it.name) + '</b><span class="ri-macros">' + one(it.p) + 'P · ' + one(it.f) + 'F · ' + one(it.c) + 'C</span></div>' +
           '<input class="grams" type="number" inputmode="decimal" data-change="food-grams" data-i="' + i + '" value="' + Math.round(n(it.grams)) + '"><span class="g-unit">g</span>' +
@@ -377,12 +377,34 @@
       '<button class="btn" data-act="result-edit-back">返回</button><button class="btn primary" data-act="result-edit-save">保存这一项</button>', { wide: true }));
   }
 
+  function activitySheet() {
+    const s = App.ui.sheet;
+    const d = Store.day(App.ui.date, false) || {};
+    if (s.steps === undefined) s.steps = d.steps === null || d.steps === undefined ? "" : d.steps;
+    if (s.watchKcal === undefined) s.watchKcal = d.watchKcal === null || d.watchKcal === undefined ? "" : d.watchKcal;
+    if (!s.watchKind) s.watchKind = d.watchKind || "active";
+    const body = '<div class="form-grid">' +
+      '<div class="field"><label>今日步数</label><div class="input-group"><input class="input" id="act-steps" type="number" inputmode="numeric" value="' + esc(s.steps) + '" placeholder="例如 8200"><span class="unit">步</span></div></div>' +
+      '<div class="field"><label>手表热量</label><div class="input-group"><input class="input" id="act-watch" type="number" inputmode="numeric" value="' + esc(s.watchKcal) + '" placeholder="例如 320"><span class="unit">kcal</span></div></div>' +
+      '</div>' +
+      '<div class="field" style="margin-top:12px"><label>手表显示的是哪种热量？</label>' +
+        '<div class="seg"><button class="' + (s.watchKind === "active" ? "active" : "") + '" data-act="act-kind" data-kind="active">活动热量（不含静息）</button>' +
+        '<button class="' + (s.watchKind === "total" ? "active" : "") + '" data-act="act-kind" data-kind="total">总消耗（含静息）</button></div>' +
+      '</div>' +
+      '<div class="ai-status" style="margin-top:14px">' + ic("info") + '<div><b>用途：估算活动系数</b>' +
+        '<p>Apple 健身/华为运动健康里的「活动热量 / 动态热量」不含基础代谢，选「活动热量」；如果手表只显示「总消耗 / 总卡路里」，选「总消耗」。这些数据只用于长期估算，不会直接重复加进当天预算。</p></div></div>' +
+      '<p class="tiny muted" style="margin:12px 0 0;line-height:1.7">建议连续记录 7–14 天，App 会用步数、手表热量和体重趋势估算你真实的活动系数，并给出目标摄入建议。</p>';
+    mount(shell("活动与手表", U.fmt(App.ui.date) + " · 用于校准活动系数", body,
+      '<button class="btn" data-act="close-sheet">取消</button><button class="btn primary" data-act="act-save">保存</button>', { wide: true }));
+  }
+
   function render() {
     const s = App.ui.sheet;
     if (!s) return;
     if (s.type === "food") foodSheet();
     else if (s.type === "exercise") exerciseSheet();
     else if (s.type === "weight") weightSheet();
+    else if (s.type === "activity") activitySheet();
     else if (s.type === "ai") aiSheet();
     else if (s.type === "edit") editSheet();
     else if (s.type === "result-edit") resultEditSheet();
@@ -816,6 +838,21 @@
       });
       App.closeSheet(); App.render();
       App.toast("已记录 " + s.workouts.length + " 条训练");
+    },
+
+    "act-kind": function (el) {
+      const s = App.ui.sheet;
+      s.watchKind = el.dataset.kind;
+      render();
+    },
+    "act-save": function () {
+      const steps = ($("#act-steps") || {}).value;
+      const watch = ($("#act-watch") || {}).value;
+      const s = App.ui.sheet;
+      Store.setActivity(App.ui.date, steps, watch, s.watchKind || "active");
+      App.closeSheet();
+      App.render();
+      App.toast("活动数据已记录");
     },
 
     "w-save": function () {

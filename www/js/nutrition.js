@@ -201,6 +201,102 @@
     };
   }
 
+  /* -------------- 活动系数评估 -------------- */
+  function stepFactor(steps) {
+    const s = n(steps);
+    if (s <= 0) return null;
+    if (s < 4000) return 1.2;
+    if (s < 6000) return 1.3;
+    if (s < 8000) return 1.4;
+    if (s < 10000) return 1.5;
+    if (s < 12500) return 1.6;
+    if (s < 15000) return 1.7;
+    return 1.8;
+  }
+
+  function activityEstimate(days) {
+    const s = Store.get();
+    const p = s.profile;
+    const body = currentBody();
+    const totalDays = days || 28;
+    let sum = 0, count = 0, stepsSum = 0, stepsDays = 0, watchSum = 0, watchDays = 0, tdeeSum = 0;
+    const rows = [];
+    for (let i = 0; i < totalDays; i++) {
+      const dt = U.add(U.today(), -i);
+      const d = s.logs[dt];
+      if (!d) continue;
+      const steps = n(d.steps);
+      const watch = n(d.watchKcal);
+      if (!steps && !watch) continue;
+      const weight = n(d.weight) || body.weight;
+      const bf = (d.bodyFat !== null && d.bodyFat !== undefined && d.bodyFat !== "") ? n(d.bodyFat) : body.bodyFat;
+      const b = bmr(p, weight, bf);
+      const ex = Store.burn(d);
+      let factor = null;
+      let dayTdee = 0;
+      if (watch > 0) {
+        if (d.watchKind === "total") {
+          factor = (watch - ex) / b;
+          dayTdee = watch;
+        } else {
+          factor = (b * 1.15 + watch - ex) / b;
+          dayTdee = b * 1.15 + watch;
+        }
+        watchSum += watch;
+        watchDays++;
+      } else if (steps > 0) {
+        factor = stepFactor(steps);
+        dayTdee = b * factor + ex;
+      }
+      if (factor === null || !isFinite(factor) || !dayTdee) continue;
+      factor = clamp(factor, 1.05, 2.2);
+      if (steps > 0) { stepsSum += steps; stepsDays++; }
+      sum += factor;
+      tdeeSum += dayTdee;
+      count++;
+      rows.push({ date: dt, steps: steps, watch: watch, factor: factor, tdee: dayTdee });
+    }
+    if (!count) return null;
+    const avg = sum / count;
+    const current = n(p.activity) || 1.35;
+    const currentBmr = bmr(p, body.weight, body.bodyFat);
+    const avgTdee = tdeeSum / count;
+    const tdee = avgTdee;
+    const planned = n(p.goalRate) * KCAL_PER_KG_FAT / 7;
+    const minIntake = p.sex === "female" ? 1200 : 1500;
+    const recommendedIntake = Math.max(minIntake, Math.round(avgTdee - planned));
+    const currentIntake = targets(p).targetIntake;
+    const delta = avg - current;
+    let advice;
+    if (count < 3) {
+      advice = "数据还少（" + count + " 天）。至少记录 3–7 天的步数和手表热量，评估才可靠。";
+    } else if (delta > 0.08) {
+      advice = "你的实际活动量比当前设置更高。建议把活动系数调到 ×" + avg.toFixed(2) + "，目标摄入可增加约 " + Math.max(0, recommendedIntake - currentIntake) + " kcal。";
+    } else if (delta < -0.08) {
+      advice = "你的实际活动量比当前设置更低。建议把活动系数调到 ×" + avg.toFixed(2) + "，目标摄入应减少约 " + Math.max(0, currentIntake - recommendedIntake) + " kcal。";
+    } else {
+      advice = "当前活动系数 ×" + current.toFixed(2) + " 与最近数据基本匹配，暂时不用调整。";
+    }
+    if (stepsDays > 0 && stepsSum / stepsDays < 6000) {
+      advice += " 另外日均步数约 " + Math.round(stepsSum / stepsDays) + "，可以逐步增加到 8000 步左右，缺口会更稳定。";
+    }
+    return {
+      days: count,
+      stepsDays: stepsDays,
+      watchDays: watchDays,
+      avgSteps: stepsDays ? Math.round(stepsSum / stepsDays) : 0,
+      avgWatch: watchDays ? Math.round(watchSum / watchDays) : 0,
+      factor: +avg.toFixed(2),
+      current: +current.toFixed(2),
+      bmr: Math.round(currentBmr),
+      tdee: Math.round(tdee),
+      recommendedIntake: recommendedIntake,
+      currentIntake: currentIntake,
+      advice: advice,
+      rows: rows
+    };
+  }
+
   /* -------------- 预测 -------------- */
   function forecast(options) {
     const opts = options || {};
@@ -306,6 +402,8 @@
     recentDeficit: recentDeficit,
     forecast: forecast,
     currentBody: currentBody,
+    stepFactor: stepFactor,
+    activityEstimate: activityEstimate,
     fmt: fmt
   };
 })();

@@ -63,6 +63,9 @@
       exercises: [],
       weight: null,
       bodyFat: null,
+      steps: null,
+      watchKcal: null,
+      watchKind: "active",
       note: "",
       water: 0
     };
@@ -116,6 +119,9 @@
       if (!d.meals) d.meals = emptyDay().meals;
       MEALS.forEach(function (m) { if (!Array.isArray(d.meals[m])) d.meals[m] = []; });
       if (!Array.isArray(d.exercises)) d.exercises = [];
+      if (d.steps === undefined) d.steps = null;
+      if (d.watchKcal === undefined) d.watchKcal = null;
+      if (!d.watchKind) d.watchKind = "active";
     }
     return d;
   }
@@ -153,7 +159,7 @@
   function logged(date) {
     const d = get().logs[date];
     if (!d) return false;
-    return dailyIntake(d) > 0 || (d.exercises && d.exercises.length > 0) || !!d.weight || !!d.bodyFat;
+    return dailyIntake(d) > 0 || (d.exercises && d.exercises.length > 0) || !!d.weight || !!d.bodyFat || !!d.steps || !!d.watchKcal;
   }
 
   function streak() {
@@ -199,8 +205,15 @@
     save();
   }
 
-  function setBody(date, weight, bodyFat) {
+  function setActivity(date, steps, watchKcal, watchKind) {
     const d = day(date);
+    d.steps = (steps === null || steps === undefined || steps === "") ? null : Number(steps);
+    d.watchKcal = (watchKcal === null || watchKcal === undefined || watchKcal === "") ? null : Number(watchKcal);
+    d.watchKind = watchKind || "active";
+    save();
+  }
+
+  function setBody(date, weight, bodyFat) {    const d = day(date);
     if (weight !== null && weight !== undefined && weight !== "") d.weight = Number(weight);
     if (bodyFat !== null && bodyFat !== undefined && bodyFat !== "") d.bodyFat = Number(bodyFat);
     const p = get().profile;
@@ -347,6 +360,7 @@
     updateItem: updateItem,
     addExercise: addExercise,
     removeExercise: removeExercise,
+    setActivity: setActivity,
     setBody: setBody,
     exportData: exportData,
     importData: importData,

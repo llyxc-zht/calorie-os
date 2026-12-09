@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.6";
+  const APP_VERSION = "1.0.7";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -95,6 +95,10 @@
     const c = calc(ui.date);
     const body = Nutrition.currentBody();
     const fc = Nutrition.forecast(120);
+    const act = Nutrition.activityEstimate(28);
+    const dayAct = state.logs[ui.date] || {};
+    const daySteps = n(dayAct.steps);
+    const dayWatch = n(dayAct.watchKcal);
     const over = c.remaining < 0;
     const pct = clamp(c.intake / Math.max(1, c.allowance), 0, 1);
     const C = 2 * Math.PI * 118;
@@ -216,6 +220,16 @@
           '<button class="link-btn" data-act="open-add-exercise">添加' + ic("plus") + '</button></div>' +
           '<div class="train-list">' + trainHtml + '</div>' +
           '<div class="forecast-line"><div class="fl">今日训练抵扣</div><div class="fr">+' + kfmt(c.exercise) + ' kcal</div></div>' +
+        '</div>' +
+        '<div class="card"><div class="card-head"><div class="card-title">' + ic("zap") + '活动 / 手表</div>' +
+          '<button class="link-btn" data-act="open-activity">记录' + ic("plus") + '</button></div>' +
+          '<div style="display:flex;gap:20px;align-items:flex-end">' +
+            '<div><div class="tiny muted">步数</div><div class="body-num num" style="font-size:29px">' + (daySteps ? kfmt(daySteps) : "—") + '<small>步</small></div></div>' +
+            '<div><div class="tiny muted">手表热量</div><div class="body-num num" style="font-size:29px">' + (dayWatch ? kfmt(dayWatch) : "—") + '<small>kcal</small></div></div>' +
+          '</div>' +
+          '<div class="forecast-line"><div class="fl">最近 28 天等效活动系数</div><div class="fr">' +
+            (act ? '<b>×' + act.factor.toFixed(2) + '</b> · ' + act.days + ' 天数据' : '<span class="muted">记录 3 天后再评估</span>') +
+          '</div></div>' +
         '</div>' +
       '</div>' +
     '</div>';
@@ -411,6 +425,7 @@
     const preset = AI.PRESETS[ai.preset];
     const t = Nutrition.targets();
     const fc = Nutrition.forecast(120);
+    const act = Nutrition.activityEstimate(28);
     const eta = fc.eta;
     const etaText = eta ? (U.diff(U.today(), eta.date) <= 0 ? "目标已达成" : "约 " + Math.max(1, Math.round(U.diff(U.today(), eta.date) / 7)) + " 周 · " + U.fmt(eta.date)) : "按当前节奏暂未达目标";
 
@@ -460,6 +475,25 @@
               '<div class="plan-line"><span>预计达成目标</span><b class="lime">' + etaText + '</b></div>' +
             '</div>' +
             '<button class="btn wide" data-act="save-goal">保存计划</button>' +
+          '</div>' +
+          '<div class="card" style="margin-top:18px"><div class="card-head"><div class="card-title">' + ic("zap") + '活动系数评估</div>' +
+            '<span class="badge ' + (act && act.days >= 3 ? "lime" : "") + '">' + (act ? "最近 " + act.days + " 天" : "暂无数据") + '</span></div>' +
+            (act
+              ? '<div class="forecast-big">×' + act.factor.toFixed(2) + '<small> 建议系数</small></div>' +
+                '<div class="plan-preview" style="margin-top:10px">' +
+                  '<div class="plan-line"><span>当前设置</span><b>×' + act.current.toFixed(2) + '</b></div>' +
+                  '<div class="plan-line"><span>日均步数</span><b>' + (act.avgSteps ? kfmt(act.avgSteps) + ' 步' : "—") + '</b></div>' +
+                  '<div class="plan-line"><span>手表数据</span><b>' + act.watchDays + ' 天' + (act.avgWatch ? " · 均 " + kfmt(act.avgWatch) + " kcal" : "") + '</b></div>' +
+                  '<div class="plan-line"><span>估算 TDEE</span><b>' + kfmt(act.tdee) + ' kcal</b></div>' +
+                  '<div class="plan-line"><span>建议目标摄入</span><b class="lime">' + kfmt(act.recommendedIntake) + ' kcal</b></div>' +
+                '</div>' +
+                '<p class="tiny muted" style="margin:10px 0 0;line-height:1.65">' + esc(act.advice) + '</p>' +
+                '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+                  '<button class="btn sm" data-act="open-activity">记录步数/手表</button>' +
+                  (act.days >= 3 ? '<button class="btn sm primary" data-act="apply-activity">应用 ×' + act.factor.toFixed(2) + '</button>' : '') +
+                '</div>'
+              : '<p class="small muted" style="margin:0 0 12px;line-height:1.65">记录每天步数和手表热量，连续 3 天以上即可估算真实活动系数，让 TDEE 更贴近你。</p>' +
+                '<button class="btn sm primary" data-act="open-activity">记录步数/手表</button>') +
           '</div>' +
         '</div>' +
 
@@ -640,6 +674,15 @@
     "open-add-food": function (el) { openSheet("food", { mode: "photo", meal: el.dataset.meal || guessMeal(), items: [] }); },
     "open-add-exercise": function () { openSheet("exercise", { mode: "manual" }); },
     "open-weight": function () { openSheet("weight", {}); },
+    "open-activity": function () { openSheet("activity", {}); },
+    "apply-activity": function () {
+      const act = Nutrition.activityEstimate(28);
+      if (!act) return;
+      state.profile.activity = act.factor;
+      Store.save();
+      render();
+      toast("活动系数已更新为 ×" + act.factor);
+    },
     "open-ai": function () { openSheet("ai", {}); },
     "close-sheet": closeSheet,
     "sheet-backdrop": function (el, e) { if (e.target === el) closeSheet(); },
