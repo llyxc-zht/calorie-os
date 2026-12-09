@@ -163,6 +163,7 @@ a { color: inherit; }
   background: linear-gradient(160deg, var(--panel), var(--panel-2));
   border: 1px solid var(--line); border-radius: var(--radius);
   padding: 22px; position: relative;
+  min-width: 0; max-width: 100%;
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
 .card.tight { padding: 17px 18px; border-radius: 20px; }
@@ -276,6 +277,7 @@ a { color: inherit; }
 .quick-btn .qt span { font-size: 10.5px; color: var(--muted); margin-top: 3px; }
 
 .dash-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
+.dash-grid, .dash-col { min-width: 0; }
 .dash-col { display: flex; flex-direction: column; gap: 18px; }
 
 .meal-list { display: flex; flex-direction: column; }
@@ -646,16 +648,16 @@ html.android .sidebar { display: none !important; }
 html.android .tabbar { display: flex !important; }
 html.android .topbar { height: 66px; padding: 0 18px; }
 html.android .view { padding: 4px 18px 100px; max-width: none; }
-html.android .hero { grid-template-columns: 1fr; gap: 20px; }
+html.android .hero { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 html.android .ring-wrap { width: 230px; height: 230px; }
-html.android .quick-row { grid-template-columns: 1fr 1fr; }
+html.android .quick-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 html.android .dash-grid,
 html.android .diary-layout,
 html.android .trend-layout,
-html.android .settings-grid { grid-template-columns: 1fr; }
+html.android .settings-grid { grid-template-columns: minmax(0, 1fr); }
 html.android .diary-right { order: -1; }
 html.android .trend-kpis,
-html.android .diary-summary { grid-template-columns: 1fr 1fr; }
+html.android .diary-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 html.android .chart-canvas-wrap { height: 240px; }
 html.android .sheet-backdrop { padding: 0; align-items: flex-end; }
 html.android .sheet { max-width: none; max-height: 92dvh; border-radius: 26px 26px 0 0; border-bottom: 0; }
