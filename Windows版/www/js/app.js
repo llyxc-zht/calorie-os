@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.9";
+  const APP_VERSION = "1.0.10";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -866,7 +866,7 @@
           clearInterval(s.poll);
           s.poll = null;
           cur.downloading = false;
-          cur.downloadError = "下载失败（系统原因码 " + st.reason + "）";
+          cur.downloadError = "下载失败：" + (st.error || "未知错误") + "（代码 " + st.reason + "）";
           if (window.Sheets) Sheets.render();
         }
       }, 600);

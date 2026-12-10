@@ -364,6 +364,35 @@ public class MainActivity extends Activity {
                 });
     }
 
+    private HttpURLConnection openDownloadConnection(String url) throws IOException {
+        String current = url;
+        for (int i = 0; i <= 8; i++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(120000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36 CalorieOS/1.0.10");
+            c.setRequestProperty("Accept", "*/*");
+            c.setRequestProperty("Accept-Encoding", "identity");
+            c.setRequestProperty("Referer", "https://github.com/");
+            int code = c.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String location = c.getHeaderField("Location");
+                c.disconnect();
+                if (location == null || location.isEmpty()) throw new IOException("HTTP " + code + " redirect without Location");
+                current = new URL(new URL(current), location).toString();
+                continue;
+            }
+            if (code >= 400) {
+                String host = new URL(current).getHost();
+                c.disconnect();
+                throw new IOException("HTTP " + code + " @ " + host);
+            }
+            return c;
+        }
+        throw new IOException("too many redirects");
+    }
+
     private void initDownloadManager() {
         downloadManager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         downloadReceiver = new BroadcastReceiver() {
@@ -584,14 +613,9 @@ public class MainActivity extends Activity {
                 new Thread(() -> {
                     HttpURLConnection conn = null;
                     try {
-                        conn = (HttpURLConnection) new URL(url).openConnection();
-                        conn.setInstanceFollowRedirects(true);
-                        conn.setConnectTimeout(20000);
-                        conn.setReadTimeout(120000);
-                        conn.setRequestProperty("User-Agent", "CalorieOS-Android");
-                        conn.setRequestProperty("Accept", "application/octet-stream");
+                        conn = openDownloadConnection(url);
                         int code = conn.getResponseCode();
-                        if (code >= 400) throw new IOException("HTTP " + code);
+                        if (code != 200 && code != 206) throw new IOException("HTTP " + code);
                         long total = conn.getContentLengthLong();
                         updateTotal = total;
                         File file = new File(getCacheDir(), "update.apk");
@@ -613,7 +637,8 @@ public class MainActivity extends Activity {
                         runOnUiThread(() -> installDownloadedApk(1));
                     } catch (Exception e) {
                         updateStatus = 16;
-                        updateError = e.getMessage() == null ? e.toString() : e.getMessage();
+                        String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+                        updateError = e.getClass().getSimpleName() + ": " + msg;
                     } finally {
                         updateRunning = false;
                         if (conn != null) conn.disconnect();
