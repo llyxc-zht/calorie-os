@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.8";
+  const APP_VERSION = "1.0.9";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -164,12 +164,12 @@
           '<circle class="ring-bar" cx="134" cy="134" r="118" stroke="url(#ringGrad)" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct)).toFixed(1) + '"/>' +
         '</svg>' +
         '<div class="ring-center">' +
-          '<div class="k">' + (over ? "今日超出" : "今日还可摄入") + '</div>' +
-          '<div class="v num">' + kfmt(Math.abs(c.remaining)) + '</div>' +
+          '<div class="k">今日目标缺口</div>' +
+          '<div class="v num">' + kfmt(c.t.plannedDeficit) + '</div>' +
           '<div class="u">kcal</div>' +
-          '<div class="left">已摄入 <b>' + kfmt(c.intake) + '</b> / ' + kfmt(c.allowance) + '</div>' +
+          '<div class="left">可摄入 <b>' + kfmt(c.allowance) + '</b> kcal</div>' +
         '</div>' +
-        '<div class="ring-badge">' + (c.intake === 0 ? "计划缺口 " + kfmt(c.t.plannedDeficit) : (c.deficit >= 0 ? "已产生缺口 " : "已超出 ") + kfmt(Math.abs(c.deficit))) + '</div>' +
+        '<div class="ring-badge">已摄入 ' + kfmt(c.intake) + ' / ' + kfmt(c.allowance) + ' kcal</div>' +
       '</div>' +
       '<div class="hero-stats">' +
         '<div class="macro-list">' +
@@ -426,6 +426,10 @@
     const t = Nutrition.targets();
     const fc = Nutrition.forecast(120);
     const act = Nutrition.activityEstimate(28);
+    const estBody = Nutrition.currentBody();
+    const estStepsDefault = act && act.avgSteps ? act.avgSteps : 8000;
+    const estFactorDefault = Nutrition.stepFactor(estStepsDefault) || 1.35;
+    const estTdeeDefault = Math.round(Nutrition.bmr(p, estBody.weight, estBody.bodyFat) * estFactorDefault);
     const eta = fc.eta;
     const etaText = eta ? (U.diff(U.today(), eta.date) <= 0 ? "目标已达成" : "约 " + Math.max(1, Math.round(U.diff(U.today(), eta.date) / 7)) + " 周 · " + U.fmt(eta.date)) : "按当前节奏暂未达目标";
 
@@ -494,6 +498,13 @@
                 '</div>'
               : '<p class="small muted" style="margin:0 0 12px;line-height:1.65">记录每天步数和手表热量，连续 3 天以上即可估算真实活动系数，让 TDEE 更贴近你。</p>' +
                 '<button class="btn sm primary" data-act="open-activity">记录步数/手表</button>') +
+            '<div class="field" style="margin-top:16px">' +
+              '<label>不知道每天多少步？拖一个大致范围</label>' +
+              '<input class="range" type="range" id="act-est-steps" data-input="act-est-steps" min="2000" max="20000" step="500" value="' + estStepsDefault + '">' +
+              '<div class="range-labels"><span>2,000</span><span>20,000</span></div>' +
+              '<div class="tiny muted" id="act-est-result" style="margin-top:4px">约 ' + kfmt(estStepsDefault) + ' 步 → 系数 ×' + estFactorDefault.toFixed(2) + ' · TDEE 约 ' + kfmt(estTdeeDefault) + ' kcal</div>' +
+              '<button class="btn sm" style="margin-top:8px" data-act="apply-estimated-activity">用这个系数</button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
 
@@ -682,6 +693,16 @@
       Store.save();
       render();
       toast("活动系数已更新为 ×" + act.factor);
+    },
+    "apply-estimated-activity": function () {
+      const el = document.getElementById("act-est-steps");
+      const steps = n(el && el.value) || 8000;
+      const factor = Nutrition.stepFactor(steps);
+      if (!factor) return;
+      state.profile.activity = factor;
+      Store.save();
+      render();
+      toast("已按约 " + kfmt(steps) + " 步把活动系数设为 ×" + factor.toFixed(2));
     },
     "open-ai": function () { openSheet("ai", {}); },
     "close-sheet": closeSheet,

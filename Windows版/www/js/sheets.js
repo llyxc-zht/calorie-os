@@ -432,7 +432,11 @@
       activity: p.activity || 1.35,
       goalRate: p.goalRate === undefined ? 0.5 : p.goalRate,
       targetBodyFat: p.targetBodyFat || 15,
-      proteinPerKg: p.proteinPerKg || 1.8
+      proteinPerKg: p.proteinPerKg || 1.8,
+      aiPreset: (st.settings.ai && st.settings.ai.preset) || "robowam",
+      aiBase: (st.settings.ai && st.settings.ai.baseUrl) || AI.PRESETS.robowam.baseUrl,
+      aiModel: (st.settings.ai && st.settings.ai.model) || AI.PRESETS.robowam.model,
+      aiKey: (st.settings.ai && st.settings.ai.apiKey) || ""
     }, draft || {});
     onb.step = Math.min(2, Math.max(0, Number(onb.step) || 0));
     renderOnboard();
@@ -448,6 +452,10 @@
     if (g("ob-bf") !== undefined) onb.bodyFat = App.clamp(n(g("ob-bf")), 3, 60);
     if (g("ob-target") !== undefined) onb.targetBodyFat = App.clamp(n(g("ob-target")), 3, 60);
     if (g("ob-protein") !== undefined) onb.proteinPerKg = n(g("ob-protein")) || 1.8;
+    if (g("ob-ai-preset") !== undefined) onb.aiPreset = g("ob-ai-preset");
+    if (g("ob-ai-base") !== undefined) onb.aiBase = g("ob-ai-base").trim();
+    if (g("ob-ai-model") !== undefined) onb.aiModel = g("ob-ai-model").trim();
+    if (g("ob-ai-key") !== undefined) onb.aiKey = g("ob-ai-key").trim();
   }
 
   function saveOnbDraft() {
@@ -481,7 +489,7 @@
     if (!onb) return;
     saveOnbDraft();
     const root = $("#modal-root");
-    const dots = [0, 1, 2].map(function (i) { return '<i class="' + (i <= onb.step ? "on" : "") + '"></i>'; }).join("");
+    const dots = [0, 1, 2, 3].map(function (i) { return '<i class="' + (i <= onb.step ? "on" : "") + '"></i>'; }).join("");
     let body = "";
     if (onb.step === 0) {
       body = '<h1>先认识一下你</h1><p class="sub">这些数据只用来计算基础代谢和每日预算，保存在本机。</p>' +
@@ -501,7 +509,7 @@
             '<div class="sl"><b>' + x[1] + ' <span style="color:var(--muted);font-weight:500">×' + x[0] + '</span></b><span>' + x[2] + '</span></div>' +
             (String(onb.activity) === x[0] ? '<span style="color:var(--lime)">' + ic("check") + '</span>' : '') + '</button>';
         }).join("");
-    } else {
+    } else if (onb.step === 2) {
       const plan = onboardPlan();
       body = '<h1>设定你的目标</h1><p class="sub">推荐每周减 0.5kg 左右，兼顾速度和肌肉保留。</p>' +
         '<label style="font-size:10.5px;color:var(--muted);font-weight:600">每周减重速度</label>' +
@@ -519,6 +527,19 @@
           '<div class="plan-line"><span>每日目标摄入</span><b class="lime">' + kfmt(plan.target) + ' kcal</b></div>' +
           '<div class="plan-line"><span>预计达到目标体脂</span><b class="lime">' + (onb.goalRate === 0 ? "维持现状" : plan.weeks ? "约 " + plan.weeks + " 周" : "需更长时间") + '</b></div>' +
         '</div>';
+    } else {
+      const aiOptions = '<option value="">稍后配置</option>' + Object.keys(AI.PRESETS).map(function (k) {
+        return '<option value="' + k + '"' + (onb.aiPreset === k ? " selected" : "") + '>' + AI.PRESETS[k].name + '</option>';
+      }).join("");
+      body = '<h1>配置拍照识别</h1><p class="sub">可选。填了以后就能拍照记一餐、识别训练截图；不填也能用文字/搜索记录。</p>' +
+        '<div class="form-grid">' +
+          '<div class="field full"><label>视觉模型预设</label><select class="select" id="ob-ai-preset" data-change="onb-ai-preset">' + aiOptions + '</select></div>' +
+          '<div class="field full"><label>Base URL</label><input class="input" id="ob-ai-base" value="' + esc(onb.aiBase) + '" placeholder="https://.../v1"></div>' +
+          '<div class="field full"><label>模型名称</label><input class="input" id="ob-ai-model" value="' + esc(onb.aiModel) + '" placeholder="如 glm-4v-plus / qwen-vl-max-latest"></div>' +
+          '<div class="field full"><label>API Key</label><div style="display:flex;gap:8px"><input class="input" id="ob-ai-key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(onb.aiKey) + '" placeholder="rk_... / sk-..."><button class="btn sm" style="flex:none" data-act="onb-paste-key">粘贴</button></div></div>' +
+        '</div>' +
+        '<div class="ai-status" style="margin-top:14px">' + ic("lock") + '<div><b>Key 只保存在本机</b><p>拍照识别需要兼容 OpenAI Chat Completions 的视觉模型；可以稍后在「我的计划 → AI 识别」里修改和测试连接。</p></div></div>' +
+        '<p class="tiny muted" style="margin:12px 0 0;line-height:1.7">推荐：Robowam Relay、DeepSeek deepseek-flash、智谱 GLM-4V、阿里云 Qwen-VL。没有 Key 先跳过即可。</p>';
     }
     root.innerHTML = '<div class="onboard"><div class="onboard-card fade-up">' +
       '<div class="onboard-logo"><div class="brand-mark"><svg viewBox="0 0 32 32"><path d="M16 4c.6 4.6 2.3 6.8 4.6 9.2C23.2 15.8 25 18 25 21.2 25 26 21 29 16 29s-9-3-9-7.8c0-3.2 1.8-5.4 4.4-8C13.7 10.8 15.4 8.6 16 4Z" fill="currentColor"/><path d="M16 17c.3 2 1.2 3 2.3 4.1.9.9 1.5 1.7 1.5 2.8 0 1.9-1.7 3.1-3.8 3.1s-3.8-1.2-3.8-3.1c0-1.1.6-1.9 1.5-2.8C14.8 20 15.7 19 16 17Z" fill="#0b0d0c" opacity=".9"/></svg></div>' +
@@ -526,7 +547,7 @@
       '<div class="steps-dots">' + dots + '</div>' + body +
       '<div style="display:flex;gap:10px;margin-top:22px">' +
         (onb.step > 0 ? '<button class="btn" data-act="onb-prev" style="flex:0 0 90px">上一步</button>' : '') +
-        '<button class="btn primary" style="flex:1" data-act="onb-next">' + (onb.step === 2 ? "开始使用" : "下一步") + ic("right") + '</button>' +
+        '<button class="btn primary" style="flex:1" data-act="onb-next">' + (onb.step === 3 ? "开始使用" : "下一步") + ic("right") + '</button>' +
       '</div>' +
       '<p class="tiny muted" style="text-align:center;margin:14px 0 0">所有数据保存在本机 · 无需注册</p>' +
     '</div></div>';
@@ -552,6 +573,14 @@
       proteinPerKg: onb.proteinPerKg
     });
     st.onboarded = true;
+    if (onb.aiPreset) {
+      st.settings.ai = {
+        preset: onb.aiPreset,
+        baseUrl: onb.aiBase || "",
+        model: onb.aiModel || "",
+        apiKey: onb.aiKey || ""
+      };
+    }
     Store.setBody(U.today(), onb.weight, onb.bodyFat);
     Store.save();
     onb = null;
@@ -938,7 +967,27 @@
     },
 
     "onb-sex": function (el) { collectOnboard(); onb.sex = el.dataset.sex; renderOnboard(); },
-    "onb-activity": function (el) { collectOnboard(); onb.activity = n(el.dataset.v); renderOnboard(); },
+    "onb-paste-key": function () {
+      const input = $("#ob-ai-key");
+      if (!input) return;
+      const apply = function (text) {
+        if (!text || !String(text).trim()) { App.toast("剪贴板为空，或系统限制了剪贴板读取", "error"); return; }
+        input.value = String(text).trim();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        App.toast("已从剪贴板粘贴");
+      };
+      if (window.AndroidBridge && typeof AndroidBridge.getClipboard === "function") {
+        apply(AndroidBridge.getClipboard());
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(apply).catch(function () {
+          App.toast("无法读取剪贴板，请长按输入框手动粘贴", "error");
+        });
+        return;
+      }
+      App.toast("请长按输入框手动粘贴", "error");
+    },    "onb-activity": function (el) { collectOnboard(); onb.activity = n(el.dataset.v); renderOnboard(); },
     "onb-rate": function (el) { collectOnboard(); onb.goalRate = n(el.dataset.v); renderOnboard(); },
     "onb-prev": function () { collectOnboard(); onb.step = Math.max(0, onb.step - 1); renderOnboard(); },
     "onb-next": function () {
@@ -949,7 +998,7 @@
           return;
         }
       }
-      if (onb.step < 2) { onb.step++; renderOnboard(); }
+      if (onb.step < 3) { onb.step++; renderOnboard(); }
       else finishOnboard();
     }
   };
@@ -977,6 +1026,14 @@
   }
 
   function onChange(el, e) {
+    if (onb && el.id === "ob-ai-preset") {
+      collectOnboard();
+      const p = AI.PRESETS[onb.aiPreset];
+      if (p) { onb.aiBase = p.baseUrl; onb.aiModel = p.model; }
+      saveOnbDraft();
+      renderOnboard();
+      return;
+    }
     if (onb && el.id && el.id.indexOf("ob-") === 0) { collectOnboard(); saveOnbDraft(); return; }
     const s = App.ui.sheet;
     if (!s) return;
@@ -1064,6 +1121,15 @@
 
   function onInput(el) {
     if (onb && el.id && el.id.indexOf("ob-") === 0) { collectOnboard(); saveOnbDraft(); return; }
+    if (el.id === "act-est-steps") {
+      const steps = n(el.value) || 8000;
+      const factor = Nutrition.stepFactor(steps) || 1.35;
+      const body = Nutrition.currentBody();
+      const tdee = Math.round(Nutrition.bmr(Store.get().profile, body.weight, body.bodyFat) * factor);
+      const out = document.getElementById("act-est-result");
+      if (out) out.textContent = "约 " + kfmt(steps) + " 步 → 系数 ×" + factor.toFixed(2) + " · TDEE 约 " + kfmt(tdee) + " kcal";
+      return;
+    }
     const s = App.ui.sheet;
     if (!s) return;
     if (el.id && el.id.indexOf("ai-") === 0) { scheduleAISave(); return; }
