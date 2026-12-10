@@ -175,7 +175,7 @@
       (s.mode === "photo" && AI.ready() && !AI.visionAvailable() ? '<div class="ai-status warn">' + ic("ai") + '<div><b>当前模型不支持图片</b><p>请到 AI 设置换一个视觉模型（如 GLM-4V、Qwen-VL）。</p></div></div>' : '') +
       foodBody(s);
     const foot = s.items.length ?
-      '<div style="flex:0 0 auto;padding-right:10px"><div class="tiny muted">合计</div><div class="num" style="font-size:17px;font-weight:800;color:var(--lime)" id="food-foot-kcal">' + kfmt(t.kcal) + ' kcal</div></div>' +
+      '<div style="flex:0 0 auto;padding-right:10px"><div class="tiny muted">合计</div><div class="num" style="font-size:calc(17px * var(--fs));font-weight:800;color:var(--lime)" id="food-foot-kcal">' + kfmt(t.kcal) + ' kcal</div></div>' +
       '<button class="btn primary" data-act="food-save">保存到' + mealName(s.meal) + '</button>' : '';
     mount(shell("记录饮食", U.fmt(App.ui.date) + " · " + mealName(s.meal), body, foot, { wide: true }));
   }
@@ -514,7 +514,7 @@
     } else if (onb.step === 2) {
       const plan = onboardPlan();
       body = '<h1>设定你的目标</h1><p class="sub">推荐每周减 0.5kg 左右，兼顾速度和肌肉保留。</p>' +
-        '<label style="font-size:10.5px;color:var(--muted);font-weight:600">每周减重速度</label>' +
+        '<label style="font-size:calc(10.5px * var(--fs));color:var(--muted);font-weight:600">每周减重速度</label>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 16px">' +
           [[0, "维持"], [0.25, "−0.25 kg"], [0.5, "−0.5 kg"], [0.75, "−0.75 kg"]].map(function (x) {
             return '<button class="chip ' + (Number(onb.goalRate) === x[0] ? "active" : "") + '" data-act="onb-rate" data-v="' + x[0] + '">' + x[1] + '/周</button>';

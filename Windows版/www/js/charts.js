@@ -5,6 +5,11 @@
     return (v || "").trim() || fallback;
   }
 
+  function fontPx(px) {
+    const fs = parseFloat(css("--fs", "1")) || 1;
+    return (px * fs).toFixed(1) + "px";
+  }
+
   function ts(date) { return U.parse(date).getTime(); }
 
   function niceDomain(min, max) {
@@ -76,7 +81,7 @@
       state.series.forEach(function (s) { all.push.apply(all, points(s)); });
       if (!all.length) {
         ctx.fillStyle = textColor;
-        ctx.font = "12px " + css("--font", "sans-serif");
+        ctx.font = fontPx(12) + " " + css("--font", "sans-serif");
         ctx.textAlign = "center";
         ctx.fillText("还没有足够的数据，先记录几天吧", W / 2, H / 2);
         return;
@@ -94,7 +99,7 @@
       const Y = function (y) { return padT + (hiY - y) / (hiY - loY) * plotH; };
 
       // 网格
-      ctx.font = "10px " + css("--font", "sans-serif");
+      ctx.font = fontPx(10) + " " + css("--font", "sans-serif");
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
       for (let y = loY; y <= hiY + stepY / 2; y += stepY) {
@@ -260,7 +265,7 @@
     const vals = (values || []).filter(function (v) { return isFinite(v); });
     if (vals.length < 2) {
       ctx.fillStyle = css("--muted", "#7f897d");
-      ctx.font = "10.5px " + css("--font", "sans-serif");
+      ctx.font = fontPx(10.5) + " " + css("--font", "sans-serif");
       ctx.textAlign = "center";
       ctx.fillText("记录 2 次以上即可看到趋势", W / 2, H / 2);
       return;

@@ -50,6 +50,7 @@
       favorites: [],
       settings: {
         theme: "dark",
+        fontScale: 1,
         ai: { preset: "", baseUrl: "", model: "", apiKey: "" },
         lastMeal: "lunch"
       },

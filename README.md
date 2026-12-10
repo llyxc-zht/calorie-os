@@ -1,10 +1,10 @@
-# 热量管家 · Calorie OS
+﻿# 热量管家 · Calorie OS
 
 一个本地优先的减脂记录工具：三餐拍照/文字识别、训练消耗、体重体脂、每日热量缺口与体脂预测。Windows + Android，数据保存在本机，不需要注册账号。
 
 ## 下载
 
-- [GitHub Release v1.0.10](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.0.10)（Windows 完整包 / APK / EXE）
+- [GitHub Release v1.0.11](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.0.11)（Windows 完整包 / APK / EXE）
 - [Windows 版（CalorieOS.exe）](Windows版/CalorieOS.exe)
 - [安卓安装包（Android 7.0+）](安卓版/热量管家.apk)
 - [使用说明（AI 配置、数据备份、常见问题）](使用说明.md)
@@ -99,3 +99,4 @@ APK 使用 `android/debug.keystore` 自签名（storepass/keypass 均为 `androi
 - 体脂秤绝对值有偏差，趋势比绝对值可靠。
 - AI 模型名称/可用性随服务商变化，404 时需在控制台换模型。
 - 安卓壳使用 debug 签名，不用于应用商店分发。
+

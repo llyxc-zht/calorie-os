@@ -1,10 +1,10 @@
-/* 热量管家 · 主应用 */
+﻿/* 热量管家 · 主应用 */
 (function () {
   const $ = function (s, r) { return (r || document).querySelector(s); };
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.10";
+  const APP_VERSION = "1.0.11";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -32,6 +32,11 @@
     document.documentElement.dataset.theme = state.settings.theme === "light" ? "light" : "dark";
     const use = $(".top-actions [data-act='toggle-theme'] use");
     if (use) use.setAttribute("href", state.settings.theme === "light" ? "#i-moon" : "#i-sun");
+  }
+
+  function applyFontScale() {
+    const scale = clamp(Number(state.settings.fontScale) || 1, 0.85, 1.25);
+    document.documentElement.style.setProperty("--fs", scale);
   }
 
   function mealIcon(m) {
@@ -224,8 +229,8 @@
         '<div class="card"><div class="card-head"><div class="card-title">' + ic("zap") + '活动 / 手表</div>' +
           '<button class="link-btn" data-act="open-activity">记录' + ic("plus") + '</button></div>' +
           '<div style="display:flex;gap:20px;align-items:flex-end">' +
-            '<div><div class="tiny muted">步数</div><div class="body-num num" style="font-size:29px">' + (daySteps ? kfmt(daySteps) : "—") + '<small>步</small></div></div>' +
-            '<div><div class="tiny muted">手表热量</div><div class="body-num num" style="font-size:29px">' + (dayWatch ? kfmt(dayWatch) : "—") + '<small>kcal</small></div></div>' +
+            '<div><div class="tiny muted">步数</div><div class="body-num num" style="font-size:calc(29px * var(--fs))">' + (daySteps ? kfmt(daySteps) : "—") + '<small>步</small></div></div>' +
+            '<div><div class="tiny muted">手表热量</div><div class="body-num num" style="font-size:calc(29px * var(--fs))">' + (dayWatch ? kfmt(dayWatch) : "—") + '<small>kcal</small></div></div>' +
           '</div>' +
           '<div class="forecast-line"><div class="fl">最近 28 天等效活动系数</div><div class="fr">' +
             (act ? '<b>×' + act.factor.toFixed(2) + '</b> · ' + act.days + ' 天数据' : '<span class="muted">记录 3 天后再评估</span>') +
@@ -300,8 +305,8 @@
         '<div class="diary-right">' +
           '<div class="card"><div class="card-head"><div class="card-title">' + ic("scale") + '当天身体数据</div>' +
             '<button class="link-btn" data-act="open-weight">编辑' + ic("pencil") + '</button></div>' +
-            '<div style="display:flex;gap:18px;align-items:flex-end"><div><div class="tiny muted">体重</div><div class="body-num num" style="font-size:30px">' + (body.weight ? one(body.weight) : "—") + '<small>kg</small></div></div>' +
-            '<div><div class="tiny muted">体脂</div><div class="body-num num" style="font-size:30px">' + (body.bodyFat ? one(body.bodyFat) : "—") + '<small>%</small></div></div></div>' +
+            '<div style="display:flex;gap:18px;align-items:flex-end"><div><div class="tiny muted">体重</div><div class="body-num num" style="font-size:calc(30px * var(--fs))">' + (body.weight ? one(body.weight) : "—") + '<small>kg</small></div></div>' +
+            '<div><div class="tiny muted">体脂</div><div class="body-num num" style="font-size:calc(30px * var(--fs))">' + (body.bodyFat ? one(body.bodyFat) : "—") + '<small>%</small></div></div></div>' +
           '</div>' +
           '<div class="card"><div class="card-head"><div class="card-title">' + ic("dumbbell") + '训练</div>' +
             '<button class="link-btn" data-act="open-add-exercise">添加' + ic("plus") + '</button></div>' +
@@ -420,6 +425,7 @@
   /* ================= 我的 ================= */
   function viewProfile() {
     const p = state.profile;
+    const fontScale = Number(state.settings.fontScale) || 1;
     const ai = state.settings.ai || {};
     const aiReady = AI.ready();
     const preset = AI.PRESETS[ai.preset];
@@ -522,6 +528,16 @@
             '<div class="setting-row"><div class="sl"><b>导入备份</b><span>换手机/重装系统后恢复</span></div><button class="btn sm" data-act="import-data">导入</button></div>' +
             '<div class="setting-row"><div class="sl"><b>清空全部数据</b><span>不可恢复，请先备份</span></div><button class="btn sm danger" data-act="reset-data">清空</button></div>' +
             '<input type="file" id="import-input" accept="application/json,.json" hidden>' +
+          '</div>' +
+
+          '<div class="card" style="margin-top:18px"><div class="card-head"><div class="card-title">' + ic("settings") + '字体大小</div><span class="badge">' + Math.round(fontScale * 100) + '%</span></div>' +
+            '<p class="small muted" style="margin:0 0 12px;line-height:1.65">调整 App 内所有文字大小，包括首页、记录、弹层和图表文字，立即生效。</p>' +
+            '<div class="seg" style="display:grid;grid-template-columns:repeat(4,1fr);width:100%">' +
+              [["0.9", "小"], ["1", "标准"], ["1.1", "大"], ["1.2", "特大"]].map(function (x) {
+                return '<button class="' + (Math.abs(fontScale - Number(x[0])) < 0.01 ? "active" : "") + '" data-act="set-font-scale" data-scale="' + x[0] + '">' + x[1] + '</button>';
+              }).join("") +
+            '</div>' +
+            '<p class="tiny muted" style="margin:10px 0 0;line-height:1.7">如果调大后按钮或卡片文字换行，属于正常现象；可随时改回标准。</p>' +
           '</div>' +
 
           '<div class="card" style="margin-top:18px"><div class="card-head"><div class="card-title">' + ic("settings") + '更多</div></div>' +
@@ -677,6 +693,14 @@
     "set-theme": function (el) {
       state.settings.theme = el.dataset.theme;
       Store.save(); applyTheme(); render();
+    },
+    "set-font-scale": function (el) {
+      const scale = Number(el.dataset.scale) || 1;
+      state.settings.fontScale = clamp(scale, 0.85, 1.25);
+      Store.save();
+      applyFontScale();
+      render();
+      toast("字体大小已调整");
     },
     metric: function (el) { ui.metric = el.dataset.metric; render(); },
     "quick-add": function () { openSheet("food", { mode: "photo", meal: guessMeal(), items: [] }); },
@@ -927,12 +951,13 @@
   window.App = {
     ui: ui, state: state, render: render, toast: toast, openSheet: openSheet, closeSheet: closeSheet,
     setTab: setTab, setDate: setDate, actions: actions, esc: esc, ic: ic, kfmt: kfmt, one: one, n: n, clamp: clamp,
-    calc: calc, bodySeries: bodySeries, guessMeal: guessMeal, applyTheme: applyTheme
+    calc: calc, bodySeries: bodySeries, guessMeal: guessMeal, applyTheme: applyTheme, applyFontScale: applyFontScale
   };
   window.App.version = APP_VERSION;
 
   function boot() {
     if (window.AndroidBridge) document.documentElement.classList.add("android");
+    applyFontScale();
     applyTheme();
     if (!state.onboarded && window.Sheets) {
       setTimeout(function () { Sheets.onboard(); }, 250);
@@ -943,3 +968,4 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
+
