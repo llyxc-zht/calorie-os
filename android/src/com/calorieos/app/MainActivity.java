@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
 
     private static final String HOST = "calorie.local";
     private static final String UPDATE_API = "https://api.github.com/repos/llyxc-zht/calorie-os/releases/latest";
+    private static final String UPDATE_MANIFEST = "https://cdn.jsdelivr.net/gh/llyxc-zht/calorie-os@main/latest.json";
+    private static final String UPDATE_MANIFEST_FASTLY = "https://fastly.jsdelivr.net/gh/llyxc-zht/calorie-os@main/latest.json";
     private static final int REQ_FILE = 1001;
     private static final int REQ_MEDIA_PERMISSION = 1002;
     private static final int REQ_NATIVE_PICK = 1003;
@@ -680,6 +682,38 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String checkUpdate() {
+            String[] mirrors = { UPDATE_MANIFEST, UPDATE_MANIFEST_FASTLY };
+            for (String mirror : mirrors) {
+                HttpURLConnection mc = null;
+                try {
+                    mc = (HttpURLConnection) new URL(mirror + "?ts=" + System.currentTimeMillis()).openConnection();
+                    mc.setRequestMethod("GET");
+                    mc.setConnectTimeout(8000);
+                    mc.setReadTimeout(15000);
+                    mc.setRequestProperty("User-Agent", "CalorieOS-Android");
+                    mc.setRequestProperty("Accept", "application/json");
+                    int mstatus = mc.getResponseCode();
+                    if (mstatus >= 400) continue;
+                    String mtext = readAll(mc.getInputStream());
+                    JSONObject root = new JSONObject(mtext);
+                    String version = root.optString("version", "");
+                    if (version.isEmpty()) continue;
+                    JSONObject res = new JSONObject();
+                    res.put("ok", true);
+                    res.put("version", version);
+                    res.put("name", root.optString("name", "热量管家 " + version));
+                    res.put("notes", root.optString("notes", ""));
+                    res.put("pageUrl", root.optString("pageUrl", "https://github.com/llyxc-zht/calorie-os/releases/latest"));
+                    res.put("apkUrl", root.optString("apkUrl", ""));
+                    res.put("mirrorApkUrl", root.optString("mirrorApkUrl", ""));
+                    res.put("source", "jsdelivr");
+                    return res.toString();
+                } catch (Exception ignored) {
+                } finally {
+                    if (mc != null) mc.disconnect();
+                }
+            }
+
             HttpURLConnection conn = null;
             try {
                 conn = (HttpURLConnection) new URL(UPDATE_API).openConnection();
