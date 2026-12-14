@@ -1,8 +1,8 @@
 {
-  "version": "1.0.15",
-  "name": "热量管家 v1.0.15",
-  "apkUrl": "https://cdn.jsdelivr.net/gh/llyxc-zht/calorie-os@v1.0.15/releases/CalorieOS-Android-v1.0.15.apk",
-  "mirrorApkUrl": "https://fastly.jsdelivr.net/gh/llyxc-zht/calorie-os@v1.0.15/releases/CalorieOS-Android-v1.0.15.apk",
-  "pageUrl": "https://github.com/llyxc-zht/calorie-os/releases/tag/v1.0.15",
-  "notes": "国内更新源：jsDelivr；无需梯子。"
+  "version": "1.0.16",
+  "name": "热量管家 v1.0.16",
+  "apkUrl": "https://gitee.com/zhanght0313/calorie-os/raw/master/releases/CalorieOS-Android-v1.0.16.apk",
+  "mirrorApkUrl": "https://cdn.jsdelivr.net/gh/llyxc-zht/calorie-os@v1.0.16/releases/CalorieOS-Android-v1.0.16.apk",
+  "pageUrl": "https://gitee.com/zhanght0313/calorie-os",
+  "notes": "Gitee 国内更新源，无需梯子。"
 }

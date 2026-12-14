@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
 
     private static final String HOST = "calorie.local";
     private static final String UPDATE_API = "https://api.github.com/repos/llyxc-zht/calorie-os/releases/latest";
+    private static final String UPDATE_MANIFEST_GITEE = "https://gitee.com/zhanght0313/calorie-os/raw/master/latest.json";
     private static final String UPDATE_MANIFEST = "https://cdn.jsdelivr.net/gh/llyxc-zht/calorie-os@main/latest.json";
     private static final String UPDATE_MANIFEST_FASTLY = "https://fastly.jsdelivr.net/gh/llyxc-zht/calorie-os@main/latest.json";
     private static final int REQ_FILE = 1001;
@@ -682,7 +683,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String checkUpdate() {
-            String[] mirrors = { UPDATE_MANIFEST, UPDATE_MANIFEST_FASTLY };
+            String[] mirrors = { UPDATE_MANIFEST_GITEE, UPDATE_MANIFEST, UPDATE_MANIFEST_FASTLY };
             for (String mirror : mirrors) {
                 HttpURLConnection mc = null;
                 try {
