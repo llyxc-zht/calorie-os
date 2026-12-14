@@ -40,6 +40,7 @@
         height: 175,
         weight: 70,
         bodyFat: 18,
+        scaleBmr: null,
         activity: 1.35,
         goalRate: 0.5,
         targetBodyFat: 15,

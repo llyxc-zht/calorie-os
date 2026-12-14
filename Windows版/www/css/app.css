@@ -229,6 +229,21 @@ a { color: inherit; }
 .ring-track { fill: none; stroke: rgba(255,255,255,.065); stroke-width: 13; }
 .ring-bar { fill: none; stroke-width: 13; stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.3,.8,.3,1); }
 .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.ring-allow, .ring-intake { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+.ring-allow span, .ring-intake span { font-size: calc(11px * var(--fs)); color: var(--muted); font-weight: 700; }
+.ring-allow b { font-size: calc(34px * var(--fs)); font-weight: 850; letter-spacing: -1.5px; line-height: 1.05; }
+.ring-allow em, .ring-intake em { font-style: normal; font-size: calc(10px * var(--fs)); color: var(--muted); font-weight: 600; }
+.ring-intake { margin-top: 3px; }
+.ring-intake b { font-size: calc(25px * var(--fs)); font-weight: 850; letter-spacing: -1px; color: var(--lime); line-height: 1.1; }
+.ring-target { margin-top: 7px; font-size: calc(10px * var(--fs)); color: var(--muted); font-weight: 600; }
+.ring-pct {
+  position: absolute; right: 7px; bottom: 7px;
+  padding: 2px 7px; border-radius: 99px;
+  background: rgba(10, 12, 11, .6); border: 1px solid var(--line);
+  font-size: calc(10px * var(--fs)); font-weight: 700; color: var(--text-2);
+  white-space: nowrap;
+}
+.ring-pct.over { color: var(--coral); border-color: rgba(255, 139, 123, .3); }
 .ring-center .k { font-size: calc(11px * var(--fs)); color: var(--muted); letter-spacing: 1.2px; font-weight: 700; }
 .ring-center .v { font-size: calc(44px * var(--fs)); font-weight: 850; letter-spacing: -2px; line-height: 1.05; margin: 5px 0 2px; }
 .ring-center .u { font-size: calc(11px * var(--fs)); color: var(--muted); }

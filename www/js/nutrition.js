@@ -27,6 +27,8 @@
 
   function bmr(profile, weight, bodyFat) {
     const w = n(weight) || n(profile.weight) || 70;
+    const measured = n(profile && profile.scaleBmr);
+    if (measured >= 800 && measured <= 4000) return measured;
     const bf = n(bodyFat);
     if (bf > 3 && bf < 60) {
       const lbm = w * (1 - bf / 100);

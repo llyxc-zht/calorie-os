@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.12";
+  const APP_VERSION = "1.0.13";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -99,6 +99,7 @@
   /* ================= 今日 ================= */
   function viewToday() {
     const c = calc(ui.date);
+    const intakePct = c.allowance > 0 ? Math.round(c.intake / c.allowance * 100) : 0;
     const body = Nutrition.currentBody();
     const fc = Nutrition.forecast(120);
     const act = Nutrition.activityEstimate(28);
@@ -171,10 +172,10 @@
           '<circle class="ring-bar" cx="134" cy="134" r="118" stroke="url(#ringGrad)" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct)).toFixed(1) + '"/>' +
         '</svg>' +
         '<div class="ring-center">' +
-          '<div class="k">今日目标缺口</div>' +
-          '<div class="v num">' + kfmt(c.t.plannedDeficit) + '</div>' +
-          '<div class="u">kcal</div>' +
-          '<div class="left">已摄入 <b>' + kfmt(c.intake) + '</b> / 可摄入 <b>' + kfmt(c.allowance) + '</b> kcal</div>' +
+          '<div class="ring-allow"><span>可摄入</span><b>' + kfmt(c.allowance) + '</b><em>kcal</em></div>' +
+          '<div class="ring-intake"><span>已摄入</span><b>' + kfmt(c.intake) + '</b><em>kcal</em></div>' +
+          '<div class="ring-target">目标缺口 ' + kfmt(c.t.plannedDeficit) + ' kcal</div>' +
+          '<div class="ring-pct' + (intakePct > 100 ? ' over' : '') + '">已摄入 ' + intakePct + '%</div>' +
         '</div>' +
       '</div>' +
       '<div class="hero-stats">' +
@@ -463,11 +464,13 @@
               '<div class="field"><label>身高</label><div class="input-group"><input class="input" id="pf-height" type="number" value="' + p.height + '"><span class="unit">cm</span></div></div>' +
               '<div class="field"><label>体重</label><div class="input-group"><input class="input" id="pf-weight" type="number" step="0.1" value="' + one(p.weight) + '"><span class="unit">kg</span></div></div>' +
               '<div class="field"><label>体脂率</label><div class="input-group"><input class="input" id="pf-bf" type="number" step="0.1" value="' + one(p.bodyFat) + '"><span class="unit">%</span></div></div>' +
+              '<div class="field full"><label>体脂秤基础代谢 BMR（可选）</label><div class="input-group"><input class="input" id="pf-bmr" type="number" value="' + (p.scaleBmr || "") + '" placeholder="例如 1760"><span class="unit">kcal</span></div></div>' +
               '<div class="field"><label>日常活动量</label><select class="select" id="pf-activity">' +
                 Object.keys(ACT).map(function (k) { return '<option value="' + k + '"' + (Number(p.activity) === Number(k) ? " selected" : "") + '>' + ACT[k] + '（×' + k + '）</option>'; }).join("") +
               '</select></div>' +
             '</div>' +
             '<div class="tiny muted" style="margin-top:10px">活动量不含训练；训练消耗单独记录后加回。</div>' +
+            '<div class="tiny muted" style="margin-top:4px">体脂秤 BMR 填了会优先使用；留空则按体脂率公式估算。换了体脂秤或体重变化大时记得更新。</div>' +
             '<button class="btn primary wide" style="margin-top:14px" data-act="save-profile">保存身体数据</button>' +
           '</div>' +
 
@@ -481,7 +484,7 @@
             '<div class="small muted" style="margin:14px 0 8px">蛋白质目标</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap">' + proteinBtn + '</div>' +
             '<div class="plan-preview" style="margin-top:16px">' +
-              '<div class="plan-line"><span>基础代谢 BMR</span><b>' + kfmt(t.bmr) + ' kcal</b></div>' +
+              '<div class="plan-line"><span>基础代谢 BMR' + (p.scaleBmr ? '（体脂秤）' : '') + '</span><b>' + kfmt(t.bmr) + ' kcal</b></div>' +
               '<div class="plan-line"><span>每日总消耗 TDEE</span><b>' + kfmt(t.tdee) + ' kcal</b></div>' +
               '<div class="plan-line"><span>预计达成目标</span><b class="lime">' + etaText + '</b></div>' +
             '</div>' +
@@ -753,6 +756,8 @@
       const w = clamp(n($("#pf-weight").value), 30, 250);
       const bf = clamp(n($("#pf-bf").value), 3, 60);
       p.activity = n($("#pf-activity").value) || 1.35;
+      const scaleBmr = n(($("#pf-bmr") || {}).value);
+      p.scaleBmr = scaleBmr >= 800 && scaleBmr <= 4000 ? Math.round(scaleBmr) : null;
       Store.setBody(ui.date, w, bf);
       Store.save();
       render();
