@@ -694,7 +694,7 @@ public class MainActivity extends Activity {
                     mc.setRequestProperty("Accept", "application/json");
                     int mstatus = mc.getResponseCode();
                     if (mstatus >= 400) continue;
-                    String mtext = readAll(mc.getInputStream());
+                    String mtext = readAll(mc.getInputStream()).replace("\uFEFF", "").trim();
                     JSONObject root = new JSONObject(mtext);
                     String version = root.optString("version", "");
                     if (version.isEmpty()) continue;
