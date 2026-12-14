@@ -20,15 +20,15 @@
     "1. 只输出一个 JSON 对象，不要 markdown 代码块、不要解释文字。",
     "2. 根据餐具、手掌、盘子、食物体积估算熟重（克）。中式炒菜一份按 200-250g，一碗米饭 200g，一碗面 350-450g，一个鸡蛋 50g。",
     "3. 炒菜要计入烹饪油，但不要默认 10–15g：按可见油光、菜量和做法估算。清炒蔬菜 200g 通常 5–8g 油，75g 小份通常 2–3g；用户说少油时按 2–3g。红烧/糖醋计入糖，勾芡计入淀粉，汤类不要忽略油。",
-    "4. protein/fat/carbs/kcal 都是「该份量」的总量，不是每 100g。",
-    "5. 数值需自洽：kcal 约等于 4×protein + 9×fat + 4×carbs（允许 ±10%）。",
+    "4. protein/fat/carbs/kcal 都是「该份量」的总量，不是每 100g；sodium 是该份量钠的毫克数（mg）。",
+    "5. 数值需自洽：kcal 约等于 4×protein + 9×fat + 4×carbs（允许 ±10%）。1g 盐约含 400mg 钠，酱油、腌制品、汤、火锅、卤味要计入钠。",
     "6. 不确定的食物给出最可能估计，不要留空。confidence 表示整体置信度 0-1。",
     "7. 如果图片不是食物，返回 {\"items\":[],\"error\":\"图片里没有识别到食物\"}。",
     "8. 营养数据必须优先参考权威数据库：中国食物成分表（第 6 版）和 USDA FoodData Central（https://fdc.nal.usda.gov/）。按每 100g 可食部数据换算到实际份量，不要凭空编造。",
     "9. 参考值（每 100g 可食部）：西兰花 35 kcal / 2.4P / 0.4F / 7.2C；熟鸡胸 165 / 31 / 3.6 / 0；熟米饭 116 / 2.6 / 0.3 / 25.9；鸡蛋 144 / 13.3 / 8.8 / 2.8；食用油 899 / 0 / 99.9 / 0。",
     "10. 在 notes 中写明数据来源与关键假设（例如「按 USDA 熟西兰花 + 3g 油」）；不确定时给最可能的中位值并降低 confidence。",
     "输出结构：",
-    '{"items":[{"name":"米饭","grams":200,"kcal":232,"protein":5.2,"fat":0.6,"carbs":51.8}],"confidence":0.78,"notes":"按一碗米饭估算"}'
+    '{"items":[{"name":"米饭","grams":200,"kcal":232,"protein":5.2,"fat":0.6,"carbs":51.8,"sodium":4}],"confidence":0.78,"notes":"按一碗米饭估算"}'
   ].join("\n");
 
   const SYSTEM_TRAIN = [
@@ -198,7 +198,18 @@
       "Content-Type": "application/json",
       "Authorization": "Bearer " + c.apiKey
     };
-    const res = await httpPost(endpoint(), headers, body);
+    const res = await (async function () {
+      let last = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        last = await httpPost(endpoint(), headers, body);
+        if (last.status === 502 || last.status === 503 || last.status === 504) {
+          if (attempt === 0) await new Promise(function (r) { setTimeout(r, 900); });
+          continue;
+        }
+        return last;
+      }
+      return last;
+    })();
     let data = null;
     try { data = JSON.parse(res.body); } catch (e) { data = null; }
     if (res.status >= 400) {
@@ -206,6 +217,7 @@
       if (res.status === 401 || res.status === 403) msg = "API Key 无效或没有权限（" + msg + "）";
       else if (res.status === 404) msg = "接口地址或模型名不正确（" + msg + "）";
       else if (res.status === 429) msg = "请求太频繁或额度不足（" + msg + "）";
+      else if (res.status === 502 || res.status === 503 || res.status === 504) msg = "上游服务暂时不可用（HTTP " + res.status + " Bad Gateway）。通常是 Relay/模型服务商网关连不上上游，不是你的数据问题；等 1–2 分钟重试，或切换到别的模型。原始信息：" + msg;
       throw new Error(msg);
     }
     if (!data) throw new Error("接口返回的不是 JSON，请检查 Base URL 是否正确");
@@ -251,7 +263,9 @@
       let f = num(it.fat !== undefined ? it.fat : it.f);
       let c = num(it.carbs !== undefined ? it.carbs : it.carb !== undefined ? it.carb : it.c);
       let kcal = num(it.kcal !== undefined ? it.kcal : it.calories !== undefined ? it.calories : it.energy);
+      let na = num(it.sodium !== undefined ? it.sodium : it.na);
       if (!kcal && (p || f || c)) kcal = p * 4 + f * 9 + c * 4;
+      if (!na) na = Nutrition.estimateSodium(name, kcal, grams);
       if (kcal && !p && !f && !c) {
         // 只有热量时不做宏量拆分
       }
@@ -266,6 +280,7 @@
         p: +p.toFixed(1),
         f: +f.toFixed(1),
         c: +c.toFixed(1),
+        sodium: Math.round(na),
         source: "ai",
         confidence: data && data.confidence ? +data.confidence : null,
         note: it.note || ""
@@ -273,12 +288,12 @@
     }).filter(function (it) { return it.kcal > 0 || it.p > 0 || it.f > 0 || it.c > 0; });
 
     const total = items.reduce(function (a, it) {
-      a.kcal += it.kcal; a.p += it.p; a.f += it.f; a.c += it.c; return a;
-    }, { kcal: 0, p: 0, f: 0, c: 0 });
+      a.kcal += it.kcal; a.p += it.p; a.f += it.f; a.c += it.c; a.sodium += it.sodium; return a;
+    }, { kcal: 0, p: 0, f: 0, c: 0, sodium: 0 });
 
     return {
       items: items,
-      total: { kcal: Math.round(total.kcal), p: +total.p.toFixed(1), f: +total.f.toFixed(1), c: +total.c.toFixed(1) },
+      total: { kcal: Math.round(total.kcal), p: +total.p.toFixed(1), f: +total.f.toFixed(1), c: +total.c.toFixed(1), sodium: Math.round(total.sodium) },
       confidence: data && data.confidence !== undefined ? +data.confidence : null,
       notes: (data && (data.notes || data.note)) || "",
       error: data && data.error ? String(data.error) : ""

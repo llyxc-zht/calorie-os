@@ -253,6 +253,7 @@ a { color: inherit; }
 .macro-bar.p i { background: linear-gradient(90deg, var(--mint), #4fd1a1); }
 .macro-bar.f i { background: linear-gradient(90deg, var(--amber), #ff9d5c); }
 .macro-bar.c i { background: linear-gradient(90deg, var(--blue), #6f94ff); }
+.macro-bar.na i { background: linear-gradient(90deg, var(--coral), #ff6b5e); }
 
 .hero-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .kpi { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 11px 13px; }

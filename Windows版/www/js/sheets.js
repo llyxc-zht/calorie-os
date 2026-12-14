@@ -38,13 +38,13 @@
 
   function totalOf(items) {
     return (items || []).reduce(function (a, it) {
-      a.kcal += n(it.kcal); a.p += n(it.p); a.f += n(it.f); a.c += n(it.c); return a;
-    }, { kcal: 0, p: 0, f: 0, c: 0 });
+      a.kcal += n(it.kcal); a.p += n(it.p); a.f += n(it.f); a.c += n(it.c); a.sodium += Nutrition.itemSodium(it); return a;
+    }, { kcal: 0, p: 0, f: 0, c: 0, sodium: 0 });
   }
 
   function withBase(it) {
     return Object.assign({}, it, {
-      base: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c) }
+      base: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c), sodium: Nutrition.itemSodium(it) }
     });
   }
 
@@ -108,6 +108,7 @@
         '<div class="field"><label>蛋白质</label><div class="input-group"><input class="input" id="m-p" type="number" step="0.1" value=""><span class="unit">g</span></div></div>' +
         '<div class="field"><label>脂肪</label><div class="input-group"><input class="input" id="m-f" type="number" step="0.1" value=""><span class="unit">g</span></div></div>' +
         '<div class="field"><label>碳水</label><div class="input-group"><input class="input" id="m-c" type="number" step="0.1" value=""><span class="unit">g</span></div></div>' +
+        '<div class="field"><label>钠（可选）</label><div class="input-group"><input class="input" id="m-sodium" type="number" value=""><span class="unit">mg</span></div></div>' +
         '<div class="field full"><button class="btn wide" data-act="food-manual-add">' + ic("plus") + '添加到清单</button></div>' +
         '</div>';
     }
@@ -120,13 +121,13 @@
       const t = totalOf(s.items);
       mode += '<div class="tiny muted" style="margin:2px 0 6px">AI 估算结果 · 参考中国食物成分表 / USDA FoodData Central · 点右侧铅笔可单独改</div>' +
         '<div class="result-list">' + s.items.map(function (it, i) {
-        return '<div class="result-item"><div class="ri-main"><b>' + esc(it.name) + '</b><span class="ri-macros">' + one(it.p) + 'P · ' + one(it.f) + 'F · ' + one(it.c) + 'C</span></div>' +
+        return '<div class="result-item"><div class="ri-main"><b>' + esc(it.name) + '</b><span class="ri-macros">' + one(it.p) + 'P · ' + one(it.f) + 'F · ' + one(it.c) + 'C · Na ' + Math.round(Nutrition.itemSodium(it)) + 'mg</span></div>' +
           '<input class="grams" type="number" inputmode="decimal" data-change="food-grams" data-i="' + i + '" value="' + Math.round(n(it.grams)) + '"><span class="g-unit">g</span>' +
           '<div class="ri-kcal">' + kfmt(it.kcal) + '<span class="tiny muted"> kcal</span></div>' +
           '<button class="ri-del" data-act="food-edit-result" data-i="' + i + '" title="编辑">' + ic("pencil") + '</button>' +
           '<button class="ri-del" data-act="food-del-item" data-i="' + i + '">' + ic("trash") + '</button></div>';
       }).join("") + '</div>' +
-        '<div class="result-total"><div><div class="rt-k">合计</div><div class="rt-m" id="food-total-macro">蛋白 ' + one(t.p) + ' · 脂肪 ' + one(t.f) + ' · 碳水 ' + one(t.c) + '</div></div>' +
+        '<div class="result-total"><div><div class="rt-k">合计</div><div class="rt-m" id="food-total-macro">蛋白 ' + one(t.p) + ' · 脂肪 ' + one(t.f) + ' · 碳水 ' + one(t.c) + ' · 钠 ' + Math.round(t.sodium) + 'mg</div></div>' +
         '<div class="rt-v num" id="food-total-kcal">' + kfmt(t.kcal) + ' <span class="tiny" style="color:var(--muted);font-weight:500">kcal</span></div></div>';
     }
 
@@ -286,6 +287,7 @@
       '<div class="field"><label>蛋白质</label><div class="input-group"><input class="input" id="e-p" type="number" step="0.1" value="' + one(it.p) + '"><span class="unit">g</span></div></div>' +
       '<div class="field"><label>脂肪</label><div class="input-group"><input class="input" id="e-f" type="number" step="0.1" value="' + one(it.f) + '"><span class="unit">g</span></div></div>' +
       '<div class="field"><label>碳水</label><div class="input-group"><input class="input" id="e-c" type="number" step="0.1" value="' + one(it.c) + '"><span class="unit">g</span></div></div>' +
+      '<div class="field"><label>钠</label><div class="input-group"><input class="input" id="e-sodium" type="number" value="' + Math.round(Nutrition.itemSodium(it)) + '"><span class="unit">mg</span></div></div>' +
       '</div>' +
       '<button class="btn danger wide" style="margin-top:16px" data-act="edit-delete">' + ic("trash") + '删除这一项</button>';
     mount(shell("编辑食物", mealName(s.meal) + " · " + U.fmt(s.date), body,
@@ -372,6 +374,7 @@
       '<div class="field"><label>蛋白质</label><div class="input-group"><input class="input" id="re-p" type="number" step="0.1" value="' + one(it.p) + '"><span class="unit">g</span></div></div>' +
       '<div class="field"><label>脂肪</label><div class="input-group"><input class="input" id="re-f" type="number" step="0.1" value="' + one(it.f) + '"><span class="unit">g</span></div></div>' +
       '<div class="field"><label>碳水</label><div class="input-group"><input class="input" id="re-c" type="number" step="0.1" value="' + one(it.c) + '"><span class="unit">g</span></div></div>' +
+      '<div class="field"><label>钠</label><div class="input-group"><input class="input" id="re-sodium" type="number" value="' + Math.round(Nutrition.itemSodium(it)) + '"><span class="unit">mg</span></div></div>' +
       '</div>' +
       '<p class="tiny muted" style="margin:10px 0 0;line-height:1.65">改份量会自动按比例换算营养；也可以单独改菜名和营养值。只影响这一次识别结果，保存后才会写入当天饮食。</p>' +
       '<button class="btn danger wide" style="margin-top:14px" data-act="result-edit-delete">' + ic("trash") + '删除这一项</button>';
@@ -440,7 +443,7 @@
       aiModel: (st.settings.ai && st.settings.ai.model) || AI.PRESETS.robowam.model,
       aiKey: (st.settings.ai && st.settings.ai.apiKey) || ""
     }, draft || {});
-    onb.step = Math.min(2, Math.max(0, Number(onb.step) || 0));
+    onb.step = Math.min(3, Math.max(0, Number(onb.step) || 0));
     renderOnboard();
   }
 
@@ -662,7 +665,7 @@
         food: s,
         index: i,
         item: Object.assign({}, it),
-        orig: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c) }
+        orig: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c), sodium: Nutrition.itemSodium(it) }
       });
     },
     "result-edit-back": function () {
@@ -679,6 +682,7 @@
       it.p = Math.max(0, n(($("#re-p") || {}).value));
       it.f = Math.max(0, n(($("#re-f") || {}).value));
       it.c = Math.max(0, n(($("#re-c") || {}).value));
+      it.sodium = Math.max(0, Math.round(n(($("#re-sodium") || {}).value)));
       if (!it.kcal && (it.p || it.f || it.c)) it.kcal = Math.round(it.p * 4 + it.f * 9 + it.c * 4);
       s.food.items[s.index] = it;
       App.ui.sheet = s.food;
@@ -777,12 +781,14 @@
         p: n(($("#m-p") || {}).value),
         f: n(($("#m-f") || {}).value),
         c: n(($("#m-c") || {}).value),
+        sodium: Math.round(n(($("#m-sodium") || {}).value)) || undefined,
         source: "manual"
       };
       if (!it.kcal && (it.p || it.f || it.c)) it.kcal = it.p * 4 + it.f * 9 + it.c * 4;
+      if (!it.sodium) it.sodium = Nutrition.estimateSodium(it.name, it.kcal, it.grams);
       s.items.push(withBase(it));
       $("#m-name").value = "";
-      $("#m-kcal").value = ""; $("#m-p").value = ""; $("#m-f").value = ""; $("#m-c").value = "";
+      $("#m-kcal").value = ""; $("#m-p").value = ""; $("#m-f").value = ""; $("#m-c").value = ""; $("#m-sodium").value = "";
       render();
     },
     "food-save": async function () {
@@ -956,7 +962,8 @@
         kcal: Math.round(n(($("#e-kcal") || {}).value)),
         p: n(($("#e-p") || {}).value),
         f: n(($("#e-f") || {}).value),
-        c: n(($("#e-c") || {}).value)
+        c: n(($("#e-c") || {}).value),
+        sodium: Math.round(n(($("#e-sodium") || {}).value))
       });
       App.closeSheet(); App.render();
       App.toast("已更新");
@@ -1069,7 +1076,7 @@
       const tk = $("#food-total-kcal");
       if (tk) tk.innerHTML = kfmt(t.kcal) + ' <span class="tiny" style="color:var(--muted);font-weight:500">kcal</span>';
       const tm = $("#food-total-macro");
-      if (tm) tm.textContent = "蛋白 " + one(t.p) + " · 脂肪 " + one(t.f) + " · 碳水 " + one(t.c);
+      if (tm) tm.textContent = "蛋白 " + one(t.p) + " · 脂肪 " + one(t.f) + " · 碳水 " + one(t.c) + " · 钠 " + Math.round(t.sodium) + "mg";
       const fk = $("#food-foot-kcal");
       if (fk) fk.textContent = kfmt(t.kcal) + " kcal";
       return;
@@ -1093,6 +1100,7 @@
         $("#re-p").value = one(base.p * k);
         $("#re-f").value = one(base.f * k);
         $("#re-c").value = one(base.c * k);
+        $("#re-sodium").value = Math.round((base.sodium || 0) * k);
       }
       return;
     }
@@ -1106,6 +1114,7 @@
         $("#e-p").value = one(base.p * k);
         $("#e-f").value = one(base.f * k);
         $("#e-c").value = one(base.c * k);
+        $("#e-sodium").value = Math.round((base.sodium || 0) * k);
       }
       return;
     }
@@ -1153,7 +1162,7 @@
     if (!d) return;
     const it = (d.meals[meal] || []).find(function (x) { return x.id === id; });
     if (!it) return;
-    App.openSheet("edit", { date: date, meal: meal, item: Object.assign({}, it), orig: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c) } });
+    App.openSheet("edit", { date: date, meal: meal, item: Object.assign({}, it), orig: { grams: n(it.grams), kcal: n(it.kcal), p: n(it.p), f: n(it.f), c: n(it.c), sodium: Nutrition.itemSodium(it) } });
   }
 
   window.__nativePickImage = function (dataUrl) {

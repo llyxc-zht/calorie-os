@@ -1,9 +1,29 @@
 /* 营养计算 · 文本解析 · 体脂预测 */
 (function () {
   const KCAL_PER_KG_FAT = 7700;
+  const SODIUM_TARGET = 2000;
 
   function n(v) { const x = Number(v); return isFinite(x) ? x : 0; }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+
+  function estimateSodium(name, kcal, grams) {
+    const g = n(grams) || 100;
+    const nm = String(name || "");
+    let per100 = 60;
+    if (/盐|酱油|榨菜|腌|火腿|培根|香肠|腊|午餐肉|方便面|泡面|薯片|辣条/.test(nm)) per100 = 800;
+    else if (/汤|火锅|麻辣|红烧|卤|酱|烤鱼|水煮/.test(nm)) per100 = 400;
+    else if (/炒|家常|盖饭|饺|包|饼/.test(nm)) per100 = 250;
+    else if (/米饭|白饭|糙米饭|粥/.test(nm)) per100 = 3;
+    else if (/面条|乌冬|米粉|粉丝|河粉|米线/.test(nm)) per100 = 120;
+    else if (/水果|苹果|香蕉|橙|葡萄|西瓜|草莓|梨|桃/.test(nm)) per100 = 2;
+    else if (/蔬菜|西兰花|生菜|菠菜|黄瓜|番茄|萝卜|白菜/.test(nm)) per100 = 30;
+    return Math.round(per100 * g / 100);
+  }
+
+  function itemSodium(it) {
+    if (it && it.sodium !== undefined && it.sodium !== null && it.sodium !== "") return n(it.sodium);
+    return estimateSodium(it && it.name, it && it.kcal, it && it.grams);
+  }
 
   function bmr(profile, weight, bodyFat) {
     const w = n(weight) || n(profile.weight) || 70;
@@ -50,7 +70,8 @@
       allowance: Math.round(intake + exercise),
       protein: protein,
       fat: fat,
-      carbs: carbs
+      carbs: carbs,
+      sodium: SODIUM_TARGET
     };
   }
 
@@ -65,15 +86,16 @@
       p: +(food.p * k).toFixed(1),
       f: +(food.f * k).toFixed(1),
       c: +(food.c * k).toFixed(1),
+      sodium: Math.round((window.foodSodium ? window.foodSodium(food) : 0) * k),
       source: "local"
     };
   }
 
   function sumItems(items) {
     return (items || []).reduce(function (a, it) {
-      a.kcal += n(it.kcal); a.p += n(it.p); a.f += n(it.f); a.c += n(it.c); a.grams += n(it.grams);
+      a.kcal += n(it.kcal); a.p += n(it.p); a.f += n(it.f); a.c += n(it.c); a.grams += n(it.grams); a.sodium += itemSodium(it);
       return a;
-    }, { kcal: 0, p: 0, f: 0, c: 0, grams: 0 });
+    }, { kcal: 0, p: 0, f: 0, c: 0, grams: 0, sodium: 0 });
   }
 
   /* -------------- 中文食物文本解析 -------------- */
@@ -392,10 +414,13 @@
 
   window.Nutrition = {
     KCAL_PER_KG_FAT: KCAL_PER_KG_FAT,
+    SODIUM_TARGET: SODIUM_TARGET,
     bmr: bmr,
     targets: targets,
     itemFromFood: itemFromFood,
     sumItems: sumItems,
+    itemSodium: itemSodium,
+    estimateSodium: estimateSodium,
     parseText: parseText,
     METS: METS,
     exerciseKcal: exerciseKcal,

@@ -1,10 +1,10 @@
-﻿/* 热量管家 · 主应用 */
+/* 热量管家 · 主应用 */
 (function () {
   const $ = function (s, r) { return (r || document).querySelector(s); };
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.11";
+  const APP_VERSION = "1.0.12";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -91,7 +91,8 @@
       deficit: t.tdee + exercise - intake,
       p: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += n(it.p); }); }); return s; })(),
       f: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += n(it.f); }); }); return s; })(),
-      c: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += n(it.c); }); }); return s; })()
+      c: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += n(it.c); }); }); return s; })(),
+      sodium: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += Nutrition.itemSodium(it); }); }); return s; })()
     };
   }
 
@@ -112,9 +113,10 @@
     const etaWeeks = eta ? Math.max(0, Math.round(U.diff(U.today(), eta.date) / 7)) : null;
 
     const macro = [
-      { k: "蛋白质", v: c.p, t: c.t.protein, cls: "p", color: "var(--mint)" },
-      { k: "脂肪", v: c.f, t: c.t.fat, cls: "f", color: "var(--amber)" },
-      { k: "碳水", v: c.c, t: c.t.carbs, cls: "c", color: "var(--blue)" }
+      { k: "蛋白质", v: c.p, t: c.t.protein, cls: "p", color: "var(--mint)", unit: "g" },
+      { k: "脂肪", v: c.f, t: c.t.fat, cls: "f", color: "var(--amber)", unit: "g" },
+      { k: "碳水", v: c.c, t: c.t.carbs, cls: "c", color: "var(--blue)", unit: "g" },
+      { k: "钠", v: c.sodium, t: c.t.sodium, cls: "na", color: "var(--coral)", unit: "mg" }
     ];
 
     const meals = MEALS.map(function (m) {
@@ -172,16 +174,15 @@
           '<div class="k">今日目标缺口</div>' +
           '<div class="v num">' + kfmt(c.t.plannedDeficit) + '</div>' +
           '<div class="u">kcal</div>' +
-          '<div class="left">可摄入 <b>' + kfmt(c.allowance) + '</b> kcal</div>' +
+          '<div class="left">已摄入 <b>' + kfmt(c.intake) + '</b> / 可摄入 <b>' + kfmt(c.allowance) + '</b> kcal</div>' +
         '</div>' +
-        '<div class="ring-badge">已摄入 ' + kfmt(c.intake) + ' / ' + kfmt(c.allowance) + ' kcal</div>' +
       '</div>' +
       '<div class="hero-stats">' +
         '<div class="macro-list">' +
           macro.map(function (x) {
             const p = clamp(x.v / Math.max(1, x.t) * 100, 0, 100);
             return '<div class="macro-row"><div class="top"><div class="name"><i style="background:' + x.color + '"></i>' + x.k + '</div>' +
-              '<div class="val"><b>' + Math.round(x.v) + '</b> / ' + x.t + ' g</div></div>' +
+              '<div class="val"><b>' + Math.round(x.v) + '</b> / ' + x.t + ' ' + (x.unit || "g") + '</div></div>' +
               '<div class="macro-bar ' + x.cls + '"><i style="width:' + p + '%"></i></div></div>';
           }).join("") +
         '</div>' +
