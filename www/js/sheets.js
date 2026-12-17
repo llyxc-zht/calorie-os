@@ -403,6 +403,177 @@
       '<button class="btn" data-act="close-sheet">取消</button><button class="btn primary" data-act="act-save">保存</button>', { wide: true }));
   }
 
+  /* ================= 饮食决策：问问能不能吃 ================= */
+  function adviceResultHtml(r) {
+    const nut = r.nutrition || {};
+    const ctx = App.adviceContext();
+    const rem = ctx.remaining;
+    const rec = Math.max(0, Math.round(n(r.recommendedGrams)));
+    const serve = Math.max(1, Math.round(n(r.servingGrams) || 100));
+    const useRec = rec > 0;
+    const factor = useRec ? rec / serve : 1;
+    const use = {
+      kcal: n(nut.kcal) * factor,
+      protein: n(nut.protein) * factor,
+      fat: n(nut.fat) * factor,
+      carbs: n(nut.carbs) * factor,
+      sodium: n(nut.sodium) * factor
+    };
+    const verdict = r.verdict || "limit";
+    const label = verdict === "yes" ? "可以吃" : verdict === "limit" ? "可以吃，但要调整" : "今天不建议";
+    const cls = verdict === "yes" ? "lime" : verdict === "limit" ? "amber" : "coral";
+    const fmtVal = function (v, digits) {
+      const x = n(v);
+      return digits ? (Math.round(x * 10) / 10).toFixed(1).replace(/\.0$/, "") : kfmt(x);
+    };
+    const overText = function (v, unit, digits) {
+      const x = n(v);
+      return (x < 0 ? "超 " : "剩 ") + fmtVal(Math.abs(x), digits) + " " + unit;
+    };
+    const after = {
+      kcal: n(rem.kcal) - use.kcal,
+      protein: n(rem.protein) - use.protein,
+      fat: n(rem.fat) - use.fat,
+      carbs: n(rem.carbs) - use.carbs
+    };
+    const compareRow = function (labelText, used, remain, unit, digits) {
+      const u = n(used), rv = n(remain);
+      const ratio = rv > 0 ? Math.max(0, Math.min(100, u / rv * 100)) : (u > 0 ? 100 : 0);
+      const over = rv < 0 || u > rv + (digits ? 0.05 : 0.5);
+      return '<div class="advice-row' + (over ? " over" : "") + '"><div class="ar-top"><span>' + labelText + '</span><b>' + fmtVal(u, digits) + ' ' + unit + '</b><em>' +
+        (rv < 0 ? "已超 " + fmtVal(-rv, digits) : "剩 " + fmtVal(rv, digits)) + ' ' + unit + '</em></div>' +
+        '<div class="ar-bar"><i style="width:' + ratio.toFixed(1) + '%"></i></div></div>';
+    };
+    let html = '<div class="advice-result">' +
+      '<div class="advice-result-head"><div><div class="advice-food">' + esc(r.food || "") + '</div>' +
+        '<div class="advice-serving">一份估算：' + esc(r.serving || ("约 " + serve + "g")) + ' · ' + kfmt(n(nut.kcal)) + ' kcal</div></div>' +
+        '<span class="badge ' + cls + '">' + label + '</span></div>' +
+      '<div class="advice-headline">' + esc(r.headline || "") + '</div>';
+    if (useRec) {
+      html += '<div class="advice-portion"><b>建议吃：约 ' + rec + 'g</b><span>' +
+        (rec >= serve * 0.98 ? "一份" : "一份的 " + Math.round(factor * 100) + "%") + ' · 约 ' + kfmt(use.kcal) + ' kcal</span></div>';
+    } else {
+      html += '<div class="advice-portion warn"><b>今天先不吃这一份</b><span>吃完会挤占后面的额度</span></div>';
+    }
+    html += '<div class="advice-compare"><div class="advice-compare-title">' + (useRec ? "建议份量 vs 今日剩余" : "一份吃完 vs 今日剩余") + '</div>' +
+      compareRow("热量", use.kcal, rem.kcal, "kcal", false) +
+      compareRow("蛋白质", use.protein, rem.protein, "g", true) +
+      compareRow("脂肪", use.fat, rem.fat, "g", true) +
+      compareRow("碳水", use.carbs, rem.carbs, "g", true) +
+      compareRow("钠", use.sodium, rem.sodium, "mg", false) +
+      '</div>';
+    html += '<div class="advice-after"><span class="aa-label">' + (useRec ? "按建议份量吃完后" : "如果整份吃完") + '</span>' +
+      '<span' + (after.kcal < 0 ? ' class="over"' : '') + '>热量 ' + overText(after.kcal, "kcal", false) + '</span>' +
+      '<span' + (after.carbs < 0 ? ' class="over"' : '') + '>碳水 ' + overText(after.carbs, "g", true) + '</span>' +
+      '<span' + (after.protein < 0 ? ' class="over"' : '') + '>蛋白 ' + overText(after.protein, "g", true) + '</span>' +
+      '<span' + (after.fat < 0 ? ' class="over"' : '') + '>脂肪 ' + overText(after.fat, "g", true) + '</span>' +
+      '</div>';
+    if (r.reasons && r.reasons.length) {
+      html += '<div class="advice-block"><div class="advice-block-title">为什么</div><ul class="advice-list">' +
+        r.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul></div>';
+    }
+    if (r.tips && r.tips.length) {
+      html += '<div class="advice-block"><div class="advice-block-title">怎么吃 / 怎么办</div><ul class="advice-list tips">' +
+        r.tips.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul></div>';
+    }
+    if (r.alternatives && r.alternatives.length) {
+      html += '<div class="advice-block"><div class="advice-block-title">更合适的替代</div><ul class="advice-list alt">' +
+        r.alternatives.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul></div>';
+    }
+    if (useRec) {
+      html += '<button class="btn primary wide" style="margin-top:14px" data-act="advice-log">' + ic("plus") + '按这份记入饮食</button>';
+    }
+    html += '<div class="tiny muted advice-footnote">' + (r.source === "ai" ? "AI 估算" : "本地食物库估算") +
+      (r.confidence ? " · 置信度 " + Math.round(r.confidence * 100) + "%" : "") + ' · 仅供参考，可按实际份量修改</div></div>';
+    return html;
+  }
+
+  function adviceSheet() {
+    const s = App.ui.sheet;
+    if (s.query === undefined) s.query = "";
+    if (s.result === undefined) s.result = null;
+    if (s.busy === undefined) s.busy = false;
+    if (!s.aiError) s.aiError = "";
+    const ctx = App.adviceContext();
+    const rem = ctx.remaining;
+    const budgetCell = function (label, v, unit, digits) {
+      const x = n(v);
+      const over = x < 0;
+      const txt = digits ? (Math.round(Math.abs(x) * 10) / 10).toFixed(1).replace(/\.0$/, "") : kfmt(Math.abs(x));
+      return '<div class="advice-budget-cell' + (over ? " over" : "") + '"><span>' + label + '</span><b>' + (over ? "已超 " : "") + txt + '</b><em>' + unit + '</em></div>';
+    };
+    let body = '<div class="advice-budget"><div class="ab-head"><b>今天的剩余额度</b><span>' + U.fmt(U.today()) +
+      ' · 已摄入 ' + kfmt(ctx.consumed.kcal) + ' / 可摄入 ' + kfmt(ctx.allowance) + ' kcal</span></div><div class="ab-grid">' +
+      budgetCell("热量", rem.kcal, "kcal", false) +
+      budgetCell("蛋白质", rem.protein, "g", true) +
+      budgetCell("脂肪", rem.fat, "g", true) +
+      budgetCell("碳水", rem.carbs, "g", true) +
+      budgetCell("钠", rem.sodium, "mg", false) +
+      '</div></div>' +
+      '<div class="field advice-q-field"><label>想吃什么？随时问一句</label><div class="advice-q-wrap">' +
+        '<div class="search-box advice-search">' + ic("search") + '<input class="input" id="advice-q" data-input="advice-q" value="' + esc(s.query) + '" placeholder="比如：豌杂面怎么样？" autocomplete="off"></div>' +
+        '<button class="btn primary" data-act="advice-ask"' + (s.busy ? " disabled" : "") + '>' + ic("sparkles") + (AI.ready() ? "问 AI" : "本地估算") + '</button>' +
+      '</div></div>' +
+      '<div class="advice-chips">' + ["豌杂面", "奶茶", "炸鸡", "鸡蛋", "苹果", "酸奶"].map(function (q) {
+        return '<button class="chip" data-act="advice-chip" data-q="' + esc(q) + '"' + (s.busy ? " disabled" : "") + '>' + q + '</button>';
+      }).join("") + '</div>';
+    if (!AI.ready()) {
+      body += '<div class="ai-status warn">' + ic("info") + '<div><b>还没配置 AI 接口</b><p>现在只能用本地食物库估算，问「豌杂面」这类库里有记录的食物可以；自由描述的菜可能认不出来。配置接口后可用 AI 估算任意食物。</p><button class="btn sm" style="margin-top:8px" data-act="open-ai">去配置</button></div></div>';
+    }
+    body += '<div class="tiny muted advice-hint">会结合今天剩余的碳水、蛋白质、脂肪、热量和钠判断；只发送问题和剩余数值，不发送照片。</div>';
+    if (s.busy) body += analyzingBlock("正在估算这份食物的营养，并对照你今天剩余的碳水、蛋白、脂肪和热量…");
+    if (s.aiError) body += '<div class="ai-status warn">' + ic("info") + '<div><b>AI 调用失败</b><p>' + esc(s.aiError) + '</p></div></div>';
+    if (s.error) body += '<div class="ai-status warn">' + ic("info") + '<div><b>无法判断</b><p>' + esc(s.error) + '</p></div></div>';
+    if (s.result) body += adviceResultHtml(s.result);
+    mount(shell("问问能不能吃", "结合今天剩余额度，判断现在适不适合吃", body, "", { wide: true }));
+  }
+
+  async function runAdvice(query) {
+    const s = App.ui.sheet;
+    if (!s || s.type !== "advice" || s.busy) return;
+    const q = String(query || "").trim();
+    if (!q) { App.toast("先说说想吃什么", "error"); return; }
+    const hasAI = AI.ready();
+    s.query = q;
+    s.busy = true;
+    s.result = null;
+    s.error = "";
+    s.aiError = "";
+    render();
+    const ctx = App.adviceContext();
+    if (!hasAI) {
+      try {
+        const local = Nutrition.localFoodAdvice(q, ctx);
+        if (local) s.result = local;
+        else s.error = "还没配置 AI，而且本地食物库没有匹配到「" + q + "」。可以到「我的计划 → AI 识别」配置接口，或换成更具体的食物名。";
+      } catch (e) {
+        s.error = "本地估算失败：" + (e && e.message ? e.message : e);
+      }
+      if (App.ui.sheet !== s) return;
+      s.busy = false;
+      render();
+      return;
+    }
+    try {
+      const res = await AI.adviseFood(q, ctx);
+      if (App.ui.sheet !== s) return;
+      s.result = res;
+    } catch (e) {
+      if (App.ui.sheet !== s) return;
+      let local = null;
+      try { local = Nutrition.localFoodAdvice(q, ctx); } catch (_) {}
+      if (local) {
+        s.result = local;
+        s.aiError = (e && e.message ? e.message : String(e)) + "。已改用本地食物库估算。";
+      } else {
+        s.error = (e && e.message ? e.message : String(e)) + "。本地食物库也没有匹配到，请检查 AI 设置或换个说法。";
+      }
+    }
+    if (App.ui.sheet !== s) return;
+    s.busy = false;
+    render();
+  }
+
   function render() {
     const s = App.ui.sheet;
     if (!s) return;
@@ -410,6 +581,7 @@
     else if (s.type === "exercise") exerciseSheet();
     else if (s.type === "weight") weightSheet();
     else if (s.type === "activity") activitySheet();
+    else if (s.type === "advice") adviceSheet();
     else if (s.type === "ai") aiSheet();
     else if (s.type === "edit") editSheet();
     else if (s.type === "result-edit") resultEditSheet();
@@ -805,6 +977,7 @@
         const items = s.items.map(function (it) {
           return {
             name: it.name, grams: it.grams, kcal: it.kcal, p: it.p, f: it.f, c: it.c,
+            sodium: it.sodium === undefined ? Nutrition.itemSodium(it) : Math.round(n(it.sodium)),
             source: it.source || "manual", photoId: pid, confidence: it.confidence || null
           };
         });
@@ -890,6 +1063,41 @@
       App.closeSheet();
       App.render();
       App.toast("活动数据已记录");
+    },
+
+    "advice-ask": function () {
+      const s = App.ui.sheet;
+      if (!s || s.busy) return;
+      const q = (($("#advice-q") || {}).value || s.query || "").trim();
+      runAdvice(q);
+    },
+    "advice-chip": function (el) {
+      const s = App.ui.sheet;
+      if (!s || s.busy) return;
+      runAdvice(el.dataset.q || "");
+    },
+    "advice-log": function () {
+      const s = App.ui.sheet;
+      const r = s && s.result;
+      if (!r || !(n(r.recommendedGrams) > 0)) return;
+      const serve = Math.max(1, n(r.servingGrams));
+      const grams = Math.round(n(r.recommendedGrams));
+      const k = grams / serve;
+      const nut = r.nutrition || {};
+      const it = withBase({
+        name: r.food || s.query || "食物",
+        grams: grams,
+        kcal: Math.round(n(nut.kcal) * k),
+        p: +(n(nut.protein) * k).toFixed(1),
+        f: +(n(nut.fat) * k).toFixed(1),
+        c: +(n(nut.carbs) * k).toFixed(1),
+        sodium: Math.round(n(nut.sodium) * k),
+        source: r.source === "ai" ? "ai" : "manual",
+        confidence: r.confidence || null
+      });
+      const meal = App.guessMeal();
+      App.openSheet("food", { mode: "manual", meal: meal, items: [it] });
+      App.toast("已带入建议份量，确认后保存到" + mealName(meal));
     },
 
     "w-save": function () {
@@ -1144,6 +1352,10 @@
     const s = App.ui.sheet;
     if (!s) return;
     if (el.id && el.id.indexOf("ai-") === 0) { scheduleAISave(); return; }
+    if (el.id === "advice-q") {
+      s.query = el.value;
+      return;
+    }
     if (el.id === "food-search") {
       s.search = el.value;
       updateSearch();

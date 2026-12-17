@@ -684,7 +684,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String checkUpdate() {
             String[] mirrors = { UPDATE_MANIFEST_GITEE, UPDATE_MANIFEST, UPDATE_MANIFEST_FASTLY };
-            for (String mirror : mirrors) {
+            for (int mi = 0; mi < mirrors.length; mi++) {
+                String mirror = mirrors[mi];
                 HttpURLConnection mc = null;
                 try {
                     mc = (HttpURLConnection) new URL(mirror + "?ts=" + System.currentTimeMillis()).openConnection();
@@ -705,9 +706,12 @@ public class MainActivity extends Activity {
                     res.put("name", root.optString("name", "热量管家 " + version));
                     res.put("notes", root.optString("notes", ""));
                     res.put("pageUrl", root.optString("pageUrl", "https://github.com/llyxc-zht/calorie-os/releases/latest"));
-                    res.put("apkUrl", root.optString("apkUrl", ""));
-                    res.put("mirrorApkUrl", root.optString("mirrorApkUrl", ""));
-                    res.put("source", "jsdelivr");
+                    String primaryApk = root.optString("apkUrl", "");
+                    String mirrorApk = root.optString("mirrorApkUrl", "");
+                    boolean fromGitee = mi == 0;
+                    res.put("apkUrl", (!fromGitee && !mirrorApk.isEmpty()) ? mirrorApk : primaryApk);
+                    res.put("mirrorApkUrl", fromGitee ? mirrorApk : primaryApk);
+                    res.put("source", fromGitee ? "gitee" : "jsdelivr");
                     return res.toString();
                 } catch (Exception ignored) {
                 } finally {

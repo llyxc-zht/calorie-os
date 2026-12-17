@@ -35,7 +35,7 @@ Write-Output "== aapt2 link =="
     -A (Join-Path $proj 'assets') `
     --auto-add-overlay `
     --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 17 --version-name '1.0.16'
+    --version-code 18 --version-name '1.1.0'
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Output "== javac =="
@@ -87,4 +87,3 @@ Write-Output "== 验证 =="
 & (Join-Path $bt 'apksigner.bat') verify --print-certs $outApk | Select-Object -First 5
 & (Join-Path $bt 'aapt.exe') dump badging $outApk | Select-String -Pattern 'package:|application-label|sdkVersion|targetSdkVersion|launchable-activity'
 Write-Output "APK: $outApk  $((Get-Item $outApk).Length) bytes"
-

@@ -4,7 +4,8 @@
 
 ## 下载
 
-- [GitHub Release v1.0.16](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.0.16)（Windows 完整包 / APK / EXE）
+- [GitHub Release v1.1.0](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.1.0)（Windows 完整包 / APK / EXE）
+- [Gitee 国内更新源（APK / latest.json）](https://gitee.com/zhanght0313/calorie-os)
 - [Windows 版（CalorieOS.exe）](Windows版/CalorieOS.exe)
 - [安卓安装包（Android 7.0+）](安卓版/热量管家.apk)
 - [使用说明（AI 配置、数据备份、常见问题）](使用说明.md)
@@ -28,7 +29,7 @@
 www/
   index.html
   css/app.css
-  js/foods.js      食物库（约 250 条，每 100g 数据 + 默认份量）
+  js/foods.js      食物库（约 345 条，每 100g 数据 + 默认份量）
   js/store.js      localStorage / IndexedDB / 备份
   js/nutrition.js  BMR、TDEE、文本解析、MET、体脂预测
   js/ai.js         AI 接口、JSON 解析、桌面/安卓原生代理
@@ -88,6 +89,7 @@ APK 使用 `android/debug.keystore` 自签名（storepass/keypass 均为 `androi
 
 - BMR：Katch-McArdle（体脂可用）`370 + 21.6 × LBM`；否则 Mifflin-St Jeor。
 - TDEE：`BMR × activity + exercise`。
+- 「问问能不能吃」：AI 估算食物一份的营养后，与今日剩余热量/蛋白质/脂肪/碳水/钠逐项对比；未配置 AI 或调用失败时用本地食物库兜底。
 - 目标摄入：`max(1200/1500, TDEE − goalRate×7700/7)`。
 - 缺口：`TDEE + exercise − intake`。
 - 预测：逐日模拟，体脂下降后 BMR 自动降低；达到目标或健康下限（男 8% / 女 16%）后冻结。
@@ -99,4 +101,3 @@ APK 使用 `android/debug.keystore` 自签名（storepass/keypass 均为 `androi
 - 体脂秤绝对值有偏差，趋势比绝对值可靠。
 - AI 模型名称/可用性随服务商变化，404 时需在控制台换模型。
 - 安卓壳使用 debug 签名，不用于应用商店分发。
-

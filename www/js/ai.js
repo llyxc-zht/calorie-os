@@ -39,6 +39,21 @@
     '输出结构：{"workouts":[{"type":"力量训练","minutes":45,"kcal":280,"date":"2026-12-07","note":"活动热量"}],"confidence":0.8}'
   ].join("\n");
 
+  const SYSTEM_ADVISOR = [
+    "你是「热量管家」的饮食决策顾问。用户会问某种食物现在适不适合吃，你需要结合他今天剩余的碳水、蛋白质、脂肪、热量和钠来判断。",
+    "规则：",
+    "1. 先估算用户所问食物「一份」的典型份量（克）和营养：热量 kcal、蛋白质 g、脂肪 g、碳水 g、钠 mg。参考资料：《中国食物成分表（第 6 版）》和 USDA FoodData Central；复合菜按常见做法估算。如果用户明确说了份量（例如两碗、半份、200g），就按用户说的量作为这一份来估算，不要擅自改回一份。",
+    "2. 判断时，热量、脂肪、碳水、钠是上限约束；蛋白质是每日目标，接近或略超目标通常可以接受，但不能忽略总热量。",
+    "3. verdict 只能是 yes（适合吃这一份）、limit（可以吃但要减量或调整）、no（今天不建议吃）。",
+    "4. 如果能通过减量解决，给 recommendedGrams（克）；recommendedGrams=0 表示不建议吃。servingGrams 是一份的克数。",
+    "5. headline 用一句中文直接回答；reasons 必须引用用户的具体剩余数字（至少一条）；tips 是可执行建议；alternatives 可以给 0–3 个更合适的替代。",
+    "6. 如果剩余热量≤0，或主要营养素已经超出，不要机械建议「吃一点」，要直接说清楚。",
+    "7. 营养数据是估算，不要编造精确来源；confidence 表示置信度 0–1。",
+    "只输出一个 JSON 对象，不要 markdown 代码块、不要解释文字。",
+    "输出结构：",
+    '{"food":"豌杂面","serving":"一碗（约450g）","servingGrams":450,"nutrition":{"kcal":720,"protein":30,"fat":24,"carbs":88,"sodium":1800},"recommendedGrams":225,"verdict":"limit","headline":"可以吃，但建议只吃半碗","reasons":["一碗约88g碳水，你今天只剩55g","脂肪24g，约为今日剩余的一半"],"tips":["面只吃一半，豌豆和肉臊正常吃","少放辣油、少喝汤","补一个鸡蛋提高蛋白质"],"alternatives":["半碗面 + 一份鸡胸"],"confidence":0.8}'
+  ].join("\n");
+
   let seq = 0;
   const pending = new Map();
   let bridgeReady = false;
@@ -375,6 +390,132 @@
     return normalizeTraining(extractJSON(raw));
   }
 
+  function normalizeAdvice(data, query) {
+    if (!data || typeof data !== "object") throw new Error("AI 返回格式异常，请重试");
+    if (data.error) throw new Error(String(data.error));
+    const nut = data.nutrition && typeof data.nutrition === "object" ? data.nutrition : data;
+    function pick(obj, keys, fallback) {
+      for (let i = 0; i < keys.length; i++) {
+        if (obj[keys[i]] !== undefined && obj[keys[i]] !== null && obj[keys[i]] !== "") return obj[keys[i]];
+      }
+      return fallback;
+    }
+    const kcal = Math.round(num(pick(nut, ["kcal", "calories", "energy"], 0)));
+    const protein = +num(pick(nut, ["protein", "p"], 0)).toFixed(1);
+    const fat = +num(pick(nut, ["fat", "f"], 0)).toFixed(1);
+    const carbs = +num(pick(nut, ["carbs", "carb", "carbohydrate", "c"], 0)).toFixed(1);
+    const sodium = Math.round(num(pick(nut, ["sodium", "na"], 0)));
+    if (!kcal && !protein && !fat && !carbs) throw new Error("AI 没有返回有效的营养估算，请换个说法重试");
+
+    let servingGrams = num(pick(data, ["servingGrams", "servingWeight", "grams"], 0));
+    if (!servingGrams) {
+      const m = String(data.serving || "").match(/(\d+(?:\.\d+)?)\s*(?:g|克)/i);
+      if (m) servingGrams = parseFloat(m[1]);
+    }
+    if (!servingGrams || servingGrams < 1) servingGrams = 100;
+    servingGrams = Math.min(3000, Math.round(servingGrams));
+
+    let recRaw = pick(data, ["recommendedGrams", "recommendGrams", "suggestedGrams"], undefined);
+    let recGrams;
+    if (recRaw !== undefined) {
+      recGrams = num(recRaw);
+    } else {
+      const f = pick(data, ["recommendedFraction", "fraction", "portionFraction"], undefined);
+      if (f !== undefined) recGrams = servingGrams * num(f);
+    }
+
+    let verdict = "";
+    const v = String(data.verdict || "").toLowerCase().trim();
+    if (["yes", "go", "eat", "fit", "ok"].indexOf(v) >= 0) verdict = "yes";
+    else if (["limit", "caution", "reduce", "maybe", "small"].indexOf(v) >= 0) verdict = "limit";
+    else if (["no", "avoid", "dont", "don't", "not"].indexOf(v) >= 0) verdict = "no";
+    else if (/不建议|不适合|不能吃|别吃|不要吃|avoid|^no$/.test(v)) verdict = "no";
+    else if (/适量|少吃|控制|减少|减量|一半|半份|半碗|只吃|limit|caution|reduce|small/.test(v)) verdict = "limit";
+    else if (/可以|适合|yes|go|eat/.test(v)) verdict = "yes";
+
+    if (recRaw === undefined && recGrams === undefined) {
+      if (verdict === "yes") recGrams = servingGrams;
+      else if (verdict === "limit") recGrams = servingGrams * 0.5;
+      else recGrams = 0;
+    } else if (!isFinite(recGrams) || recGrams < 0) {
+      recGrams = 0;
+    }
+    if (!verdict) {
+      if (recGrams <= 0) verdict = "no";
+      else if (recGrams >= servingGrams * 0.98) verdict = "yes";
+      else verdict = "limit";
+    }
+    if (verdict === "yes" && recGrams > 0 && recGrams < servingGrams * 0.98) verdict = "limit";
+    if (verdict === "no") recGrams = 0;
+    if (verdict === "yes" && recGrams <= 0) recGrams = servingGrams;
+    if (verdict === "limit" && recGrams <= 0) recGrams = servingGrams * 0.5;
+    recGrams = Math.max(0, Math.min(servingGrams * 1.5, Math.round(recGrams)));
+    const fraction = recGrams / servingGrams;
+
+    const list = function (x, max) {
+      const arr = Array.isArray(x) ? x : (typeof x === "string" ? [x] : []);
+      return arr.map(function (s) { return String(s).trim(); }).filter(Boolean).slice(0, max);
+    };
+    const food = String(data.food || data.name || query || "这份食物").trim();
+    let headline = String(data.headline || data.summary || "").trim();
+    if (!headline) {
+      if (verdict === "yes") headline = "可以吃，这一份基本放得下";
+      else if (verdict === "limit") headline = "可以吃，但建议只吃约 " + recGrams + "g（" + Math.round(fraction * 100) + "%）";
+      else headline = "今天不建议吃这一份";
+    }
+    let confidence = null;
+    if (data.confidence !== undefined && data.confidence !== null && data.confidence !== "") {
+      const c = num(data.confidence);
+      confidence = isFinite(c) ? Math.max(0, Math.min(1, c)) : null;
+    }
+    return {
+      food: food,
+      serving: String(data.serving || ("约 " + servingGrams + "g")),
+      servingGrams: servingGrams,
+      nutrition: { kcal: kcal, protein: protein, fat: fat, carbs: carbs, sodium: sodium },
+      recommendedGrams: recGrams,
+      recommendedFraction: fraction,
+      verdict: verdict,
+      headline: headline,
+      reasons: list(data.reasons || data.reason, 3),
+      tips: list(data.tips || data.advice, 3),
+      alternatives: list(data.alternatives || data.alternative, 3),
+      confidence: confidence
+    };
+  }
+
+  async function adviseFood(query, ctx) {
+    if (!ready()) throw new Error("尚未配置 AI 接口，请到「我的计划 → AI 识别」中填写");
+    const q = String(query || "").trim();
+    if (!q) throw new Error("请先输入想吃的食物");
+    let ref = null;
+    try {
+      if (window.Nutrition && Nutrition.parseText) {
+        const parsed = Nutrition.parseText(q);
+        if (parsed.items && parsed.items.length) {
+          ref = parsed.items.map(function (it) {
+            return { name: it.name, grams: it.grams, kcal: it.kcal, protein: it.p, fat: it.f, carbs: it.c, sodium: it.sodium };
+          });
+        }
+      }
+    } catch (e) { ref = null; }
+    const payload = { question: q, today: ctx || {} };
+    if (ref) payload.localFoodReference = ref;
+    const messages = [
+      { role: "system", content: SYSTEM_ADVISOR },
+      {
+        role: "user",
+        content: "请判断我现在吃这个适不适合。today.remaining 是 App 已经算好的今日精确剩余量，负值表示已超出；请严格按这些数字比较，不要自行重算剩余量。\n" +
+          (ref ? "localFoodReference 是本地食物库对这句话的匹配，可作为常见份量参考；如果用户说明了不同份量，以用户说的为准。\n" : "") +
+          JSON.stringify(payload, null, 2)
+      }
+    ];
+    const raw = await chat(messages, { maxTokens: 1600, temperature: 0.2 });
+    const res = normalizeAdvice(extractJSON(raw), q);
+    res.source = "ai";
+    return res;
+  }
+
   async function test() {
     const raw = await chat([
       { role: "system", content: "你是连通性测试助手，只回复 OK。" },
@@ -391,6 +532,8 @@
     analyzeMealPhoto: analyzeMealPhoto,
     analyzeMealText: analyzeMealText,
     analyzeTrainingPhoto: analyzeTrainingPhoto,
+    adviseFood: adviseFood,
+    normalizeAdvice: normalizeAdvice,
     normalizeMeal: normalizeMeal,
     normalizeTraining: normalizeTraining,
     test: test

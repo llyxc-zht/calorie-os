@@ -414,6 +414,125 @@
     return (Math.round(v * Math.pow(10, d === undefined ? 0 : d)) / Math.pow(10, d === undefined ? 0 : d)).toFixed(d === undefined ? 0 : d);
   }
 
+  /* -------------- 本地「能不能吃」估算（未配置 AI / AI 失败时兜底） -------------- */
+  function localFoodAdvice(query, ctx) {
+    const parsed = parseText(query);
+    if (!parsed.items || !parsed.items.length) return null;
+    const total = sumItems(parsed.items);
+    const servingGrams = Math.max(1, Math.round(total.grams));
+    const nutrition = {
+      kcal: Math.round(total.kcal),
+      protein: +total.p.toFixed(1),
+      fat: +total.f.toFixed(1),
+      carbs: +total.c.toFixed(1),
+      sodium: Math.round(total.sodium)
+    };
+    const raw = (ctx && ctx.remaining) || {};
+    const rem = {
+      kcal: n(raw.kcal),
+      protein: n(raw.protein),
+      fat: n(raw.fat),
+      carbs: n(raw.carbs),
+      sodium: n(raw.sodium)
+    };
+    function ratio(remVal, nutVal) {
+      if (nutVal <= 0) return 1;
+      if (remVal <= 0) return 0;
+      return remVal / nutVal;
+    }
+    let fit = Math.min(1, ratio(rem.kcal, nutrition.kcal), ratio(rem.fat, nutrition.fat), ratio(rem.carbs, nutrition.carbs), ratio(rem.sodium, nutrition.sodium));
+    if (!isFinite(fit) || fit < 0) fit = 0;
+    let verdict = "no";
+    let recGrams = 0;
+    if ((rem.kcal > 0 || nutrition.kcal <= 5) && fit > 0) {
+      if (fit >= 0.98) {
+        verdict = "yes";
+        recGrams = servingGrams;
+      } else if (fit >= 0.25) {
+        const frac = Math.max(0.25, Math.floor(fit * 20) / 20);
+        verdict = "limit";
+        recGrams = Math.max(1, Math.floor(servingGrams * frac));
+      }
+    }
+    const fraction = recGrams / servingGrams;
+    const rec = {
+      kcal: Math.round(nutrition.kcal * fraction),
+      protein: +(nutrition.protein * fraction).toFixed(1),
+      fat: +(nutrition.fat * fraction).toFixed(1),
+      carbs: +(nutrition.carbs * fraction).toFixed(1),
+      sodium: Math.round(nutrition.sodium * fraction)
+    };
+    const span = function (v) { return fmt(Math.abs(v), 1); };
+    let headline;
+    if (verdict === "yes") headline = "可以吃，这一份基本放得下";
+    else if (verdict === "limit") headline = "可以吃，但建议只吃约 " + recGrams + "g（" + Math.round(fraction * 100) + "%）";
+    else headline = "今天不建议吃这一份";
+
+    const reasons = [];
+    if (verdict === "no") {
+      reasons.push("这一份约 " + nutrition.kcal + " kcal、碳水 " + fmt(nutrition.carbs, 1) + "g、脂肪 " + fmt(nutrition.fat, 1) + "g。");
+      const over = [];
+      if (rem.kcal < 0) over.push("热量已超 " + Math.round(Math.abs(rem.kcal)) + " kcal");
+      else if (nutrition.kcal > rem.kcal) over.push("热量超 " + Math.round(nutrition.kcal - rem.kcal) + " kcal");
+      if (rem.carbs < 0) over.push("碳水已超 " + span(rem.carbs) + "g");
+      else if (nutrition.carbs > rem.carbs) over.push("碳水超 " + span(nutrition.carbs - rem.carbs) + "g");
+      if (rem.fat < 0) over.push("脂肪已超 " + span(rem.fat) + "g");
+      else if (nutrition.fat > rem.fat) over.push("脂肪超 " + span(nutrition.fat - rem.fat) + "g");
+      if (rem.sodium < 0) over.push("钠已超 " + Math.round(Math.abs(rem.sodium)) + "mg");
+      else if (nutrition.sodium > rem.sodium) over.push("钠超 " + Math.round(nutrition.sodium - rem.sodium) + "mg");
+      if (over.length) reasons.push(over.join("，") + "。");
+    } else {
+      if (verdict === "limit") reasons.push("整份约 " + nutrition.kcal + " kcal；按当前剩余，吃约 " + recGrams + "g 更稳。");
+      else {
+        const afterKcal = Math.round(rem.kcal - nutrition.kcal);
+        reasons.push("整份约 " + nutrition.kcal + " kcal，" + (afterKcal >= 0 ? "吃完后今日热量还剩 " + afterKcal + " kcal。" : "今日热量已超出 " + Math.abs(afterKcal) + " kcal。"));
+      }
+      const compared = verdict === "limit" ? rec : nutrition;
+      const rows = [["热量", compared.kcal, rem.kcal], ["碳水", compared.carbs, rem.carbs], ["脂肪", compared.fat, rem.fat], ["钠", compared.sodium, rem.sodium]];
+      const tight = rows.filter(function (x) { return x[2] > 0; }).sort(function (a, b) { return b[1] / b[2] - a[1] / a[2]; })[0];
+      if (tight) reasons.push(tight[0] + "是最紧的一项，约占今日剩余的 " + Math.round(tight[1] / tight[2] * 100) + "%。");
+      if (rem.protein > 0 && nutrition.protein > rem.protein) {
+        reasons.push("蛋白质会超过目标 " + span(nutrition.protein - rem.protein) + "g，通常不必担心，但要看总热量。");
+      }
+    }
+
+    const tips = [];
+    if (verdict === "limit" && recGrams > 0) tips.push("按约 " + recGrams + "g 吃，剩下的留到下一餐或和人分。");
+    if (verdict === "no") {
+      tips.push("今天先选高蛋白、低脂、低碳的食物，例如鸡胸、鱼虾、鸡蛋或豆腐配蔬菜。");
+      tips.push("实在想吃，留到明天中午，点小份并少油少汤。");
+    }
+    if (verdict !== "no" && rem.protein > 15 && numOr0(rec.protein) < 12) {
+      tips.push("蛋白质只有 " + fmt(rec.protein, 1) + "g，建议再搭配 1 个鸡蛋或 100g 鸡胸。");
+    }
+    const use = verdict === "no" ? nutrition : rec;
+    if (use.sodium > 700) tips.push("钠偏高，少喝汤、少放酱油和辣椒油。");
+    if (rem.fat > 0 && use.fat > rem.fat * 0.75) tips.push("脂肪占比偏高，选少油做法，避开油炸和重油浇头。");
+    if (rem.carbs > 0 && use.carbs > rem.carbs * 0.8) tips.push("碳水偏多，可以先吃蔬菜和蛋白质，再吃主食。");
+    if (!tips.length) tips.push("记录下来后可以随时回来问我，调整下一餐的份量。");
+
+    return {
+      food: parsed.items.map(function (it) { return it.name; }).join(" + "),
+      serving: "约 " + servingGrams + "g",
+      servingGrams: servingGrams,
+      nutrition: nutrition,
+      recommendedGrams: recGrams,
+      recommendedFraction: +fraction.toFixed(3),
+      verdict: verdict,
+      headline: headline,
+      reasons: reasons.slice(0, 3),
+      tips: tips.slice(0, 3),
+      alternatives: [],
+      confidence: null,
+      source: "local"
+    };
+  }
+
+  function numOr0(v) {
+    const x = Number(v);
+    return isFinite(x) ? x : 0;
+  }
+
   window.Nutrition = {
     KCAL_PER_KG_FAT: KCAL_PER_KG_FAT,
     SODIUM_TARGET: SODIUM_TARGET,
@@ -431,6 +550,7 @@
     currentBody: currentBody,
     stepFactor: stepFactor,
     activityEstimate: activityEstimate,
+    localFoodAdvice: localFoodAdvice,
     fmt: fmt
   };
 })();

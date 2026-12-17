@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.0.16";
+  const APP_VERSION = "1.1.0";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -96,9 +96,47 @@
     };
   }
 
+  function adviceContext() {
+    const date = U.today();
+    const c = calc(date);
+    const t = c.t;
+    const body = Nutrition.currentBody();
+    return {
+      date: date,
+      hour: new Date().getHours(),
+      consumed: {
+        kcal: Math.round(c.intake),
+        protein: +c.p.toFixed(1),
+        fat: +c.f.toFixed(1),
+        carbs: +c.c.toFixed(1),
+        sodium: Math.round(c.sodium)
+      },
+      targets: {
+        kcal: t.targetIntake,
+        protein: t.protein,
+        fat: t.fat,
+        carbs: t.carbs,
+        sodium: t.sodium
+      },
+      allowance: Math.round(c.allowance),
+      remaining: {
+        kcal: Math.round(c.remaining),
+        protein: +(t.protein - c.p).toFixed(1),
+        fat: +(t.fat - c.f).toFixed(1),
+        carbs: +(t.carbs - c.c).toFixed(1),
+        sodium: t.sodium - Math.round(c.sodium)
+      },
+      exerciseKcal: Math.round(c.exercise),
+      plannedDeficit: t.plannedDeficit,
+      goal: { rateWeeklyKg: state.profile.goalRate, targetBodyFat: state.profile.targetBodyFat },
+      body: { weightKg: body.weight, bodyFatPct: body.bodyFat }
+    };
+  }
+
   /* ================= 今日 ================= */
   function viewToday() {
     const c = calc(ui.date);
+    const advCtx = adviceContext();
     const intakePct = c.allowance > 0 ? Math.round(c.intake / c.allowance * 100) : 0;
     const body = Nutrition.currentBody();
     const fc = Nutrition.forecast(120);
@@ -201,6 +239,19 @@
       '<button class="quick-btn" data-act="open-weight"><div class="qic">' + ic("scale") + '</div><div class="qt"><b>记体重体脂</b><span>更新身体数据</span></div></button>' +
       '<button class="quick-btn" data-act="open-add-exercise"><div class="qic">' + ic("dumbbell") + '</div><div class="qt"><b>上传训练截图</b><span>换算消耗热量</span></div></button>' +
     '</div>' +
+
+    '<button class="advice-cta fade-up" data-act="open-advice">' +
+      '<div class="advice-cta-icon">' + ic("sparkles") + '</div>' +
+      '<div class="advice-cta-main"><b>问问能不能吃</b><span>结合今天剩余的碳水、蛋白、脂肪和热量，帮你判断现在适不适合吃</span>' +
+        '<div class="advice-cta-stats">' +
+          '<span' + (advCtx.remaining.kcal < 0 ? ' class="over"' : '') + '>热量 ' + (advCtx.remaining.kcal < 0 ? "已超 " + kfmt(-advCtx.remaining.kcal) : "剩 " + kfmt(advCtx.remaining.kcal)) + ' kcal</span>' +
+          '<span' + (advCtx.remaining.carbs < 0 ? ' class="over"' : '') + '>碳水 ' + (advCtx.remaining.carbs < 0 ? "已超 " + one(-advCtx.remaining.carbs) : "剩 " + one(advCtx.remaining.carbs)) + 'g</span>' +
+          '<span' + (advCtx.remaining.protein < 0 ? ' class="over"' : '') + '>蛋白 ' + (advCtx.remaining.protein < 0 ? "已超 " + one(-advCtx.remaining.protein) : "剩 " + one(advCtx.remaining.protein)) + 'g</span>' +
+          '<span' + (advCtx.remaining.fat < 0 ? ' class="over"' : '') + '>脂肪 ' + (advCtx.remaining.fat < 0 ? "已超 " + one(-advCtx.remaining.fat) : "剩 " + one(advCtx.remaining.fat)) + 'g</span>' +
+        '</div>' +
+      '</div>' +
+      '<span class="advice-cta-go">问一问' + ic("right") + '</span>' +
+    '</button>' +
 
     '<div class="dash-grid fade-up">' +
       '<div class="dash-col">' +
@@ -733,6 +784,7 @@
       toast("已按约 " + kfmt(steps) + " 步把活动系数设为 ×" + factor.toFixed(2));
     },
     "open-ai": function () { openSheet("ai", {}); },
+    "open-advice": function () { openSheet("advice", { query: "", result: null }); },
     "close-sheet": closeSheet,
     "sheet-backdrop": function (el, e) { if (e.target === el) closeSheet(); },
     "edit-item": function (el) { if (window.Sheets) Sheets.openEditItem(ui.date, el.dataset.meal, el.dataset.id); },
@@ -852,55 +904,66 @@
         else window.open(url, "_blank");
         return;
       }
-      let filename = String(s.result.apkUrl).split("/").pop().split("?")[0];
-      if (!filename) filename = "CalorieOS-" + APP_VERSION + ".apk";
-      let res;
-      try { res = JSON.parse(AndroidBridge.downloadUpdate(s.result.apkUrl, filename)); }
-      catch (e) { res = { ok: false, error: String(e && e.message ? e.message : e) }; }
-      if (!res.ok) {
-        s.downloadError = res.error || "无法开始下载";
-        if (window.Sheets) Sheets.render();
-        return;
-      }
-      s.downloading = true;
-      s.downloaded = false;
-      s.downloadError = "";
-      s.downloadPct = 0;
-      s.downloadId = res.id;
-      if (s.poll) clearInterval(s.poll);
-      s.poll = setInterval(function () {
-        const cur = ui.sheet;
-        if (!cur || cur.type !== "update") {
-          clearInterval(s.poll);
-          s.poll = null;
+      const startDownload = function (url, isMirror) {
+        let filename = String(url).split("/").pop().split("?")[0];
+        if (!filename) filename = "CalorieOS-" + APP_VERSION + ".apk";
+        let res;
+        try { res = JSON.parse(AndroidBridge.downloadUpdate(url, filename)); }
+        catch (e) { res = { ok: false, error: String(e && e.message ? e.message : e) }; }
+        if (!res.ok) {
+          s.downloading = false;
+          s.downloadError = res.error || "无法开始下载";
+          if (window.Sheets) Sheets.render();
           return;
         }
-        let st;
-        try { st = JSON.parse(AndroidBridge.getDownloadStatus(cur.downloadId)); }
-        catch (e) { return; }
-        if (!st || !st.ok) return;
-        cur.downloadPct = st.percent || 0;
-        const pctEl = document.getElementById("dl-pct");
-        if (pctEl) pctEl.textContent = cur.downloadPct + "%";
-        const bar = document.getElementById("dl-bar");
-        if (bar) bar.style.width = cur.downloadPct + "%";
-        if (st.status === 8) {
-          clearInterval(s.poll);
-          s.poll = null;
-          cur.downloading = false;
-          cur.downloaded = true;
-          cur.downloadPct = 100;
-          if (window.Sheets) Sheets.render();
-          toast("下载完成，正在打开安装界面…");
-        } else if (st.status === 16) {
-          clearInterval(s.poll);
-          s.poll = null;
-          cur.downloading = false;
-          cur.downloadError = "下载失败：" + (st.error || "未知错误") + "（代码 " + st.reason + "）";
-          if (window.Sheets) Sheets.render();
-        }
-      }, 600);
-      if (window.Sheets) Sheets.render();
+        s.downloading = true;
+        s.downloaded = false;
+        s.downloadError = "";
+        s.downloadPct = 0;
+        s.downloadId = res.id;
+        s.downloadUrl = url;
+        s.downloadMirrorTried = !!isMirror;
+        if (s.poll) clearInterval(s.poll);
+        s.poll = setInterval(function () {
+          const cur = ui.sheet;
+          if (!cur || cur.type !== "update") {
+            clearInterval(s.poll);
+            s.poll = null;
+            return;
+          }
+          let st;
+          try { st = JSON.parse(AndroidBridge.getDownloadStatus(cur.downloadId)); }
+          catch (e) { return; }
+          if (!st || !st.ok) return;
+          cur.downloadPct = st.percent || 0;
+          const pctEl = document.getElementById("dl-pct");
+          if (pctEl) pctEl.textContent = cur.downloadPct + "%";
+          const bar = document.getElementById("dl-bar");
+          if (bar) bar.style.width = cur.downloadPct + "%";
+          if (st.status === 8) {
+            clearInterval(s.poll);
+            s.poll = null;
+            cur.downloading = false;
+            cur.downloaded = true;
+            cur.downloadPct = 100;
+            if (window.Sheets) Sheets.render();
+            toast("下载完成，正在打开安装界面…");
+          } else if (st.status === 16) {
+            clearInterval(s.poll);
+            s.poll = null;
+            cur.downloading = false;
+            const mirror = cur.result && cur.result.mirrorApkUrl;
+            if (!cur.downloadMirrorTried && mirror && mirror !== cur.downloadUrl) {
+              startDownload(mirror, true);
+              return;
+            }
+            cur.downloadError = "下载失败：" + (st.error || "未知错误") + "（代码 " + st.reason + "）";
+            if (window.Sheets) Sheets.render();
+          }
+        }, 600);
+        if (window.Sheets) Sheets.render();
+      };
+      startDownload(s.result.apkUrl, false);
     }
   };
 
@@ -947,6 +1010,12 @@
   });
 
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target && e.target.id === "advice-q" && !e.isComposing) {
+      e.preventDefault();
+      const btn = document.querySelector("[data-act='advice-ask']");
+      if (btn) btn.click();
+      return;
+    }
     if (e.key === "Escape") {
       if (ui.sheet) closeSheet();
       else if (ui.onboard) { /* 引导中不允许 Esc */ }
@@ -957,7 +1026,8 @@
   window.App = {
     ui: ui, state: state, render: render, toast: toast, openSheet: openSheet, closeSheet: closeSheet,
     setTab: setTab, setDate: setDate, actions: actions, esc: esc, ic: ic, kfmt: kfmt, one: one, n: n, clamp: clamp,
-    calc: calc, bodySeries: bodySeries, guessMeal: guessMeal, applyTheme: applyTheme, applyFontScale: applyFontScale
+    calc: calc, bodySeries: bodySeries, guessMeal: guessMeal, applyTheme: applyTheme, applyFontScale: applyFontScale,
+    adviceContext: adviceContext
   };
   window.App.version = APP_VERSION;
 
@@ -974,4 +1044,3 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
-
