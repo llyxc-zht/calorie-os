@@ -9,6 +9,7 @@
 
   function sheetRoot() { return $("#sheet-root"); }
   function mealName(m) { return MEAL_NAMES[m] || m; }
+  function mealIcon(m) { return { breakfast: "sun", lunch: "utensils", dinner: "moon", snack: "heart" }[m] || "utensils"; }
   function nativePick() {
     return !!(window.AndroidBridge && typeof AndroidBridge.pickImage === "function");
   }
@@ -403,6 +404,31 @@
       '<button class="btn" data-act="close-sheet">取消</button><button class="btn primary" data-act="act-save">保存</button>', { wide: true }));
   }
 
+  /* ================= 放纵餐 ================= */
+  function cheatSheet() {
+    const s = App.ui.sheet;
+    const date = s.date || App.ui.date;
+    const d = Store.day(date, false) || {};
+    const rows = MEALS.map(function (m) {
+      const cheat = Store.isCheatMeal(d, m);
+      const items = (d.meals && d.meals[m]) || [];
+      const kc = items.reduce(function (a, it) { return a + n(it.kcal); }, 0);
+      const desc = cheat
+        ? (items.length ? items.length + " 项记录保留 · 不参与当天统计" : "这顿不记录")
+        : (items.length ? items.length + " 项 · " + kfmt(kc) + " kcal" : "未记录");
+      return '<div class="cheat-meal' + (cheat ? " active" : "") + '">' +
+        '<div class="meal-ico">' + ic(mealIcon(m)) + '</div>' +
+        '<div class="cm-main"><b>' + mealName(m) + (cheat ? ' <span class="cheat-mini">' + ic("flag") + '放纵餐</span>' : '') + '</b><span>' + desc + '</span></div>' +
+        '<button class="btn sm' + (cheat ? " danger" : "") + '" data-act="toggle-cheat" data-meal="' + m + '">' + (cheat ? "取消标记" : "设为放纵餐") + '</button>' +
+      '</div>';
+    }).join("");
+    const body = '<div class="ai-status cheat-tip">' + ic("info") + '<div><b>放纵日不参与缺口和预测</b><p>标记后，这一天不计入热量缺口、近 14 天平均摄入和体脂预测；其他餐仍可正常记录。取消标记后恢复统计。</p></div></div>' +
+      '<div class="cheat-meals">' + rows + '</div>' +
+      '<p class="tiny muted" style="margin:12px 0 0;line-height:1.7">通常一顿就够了，也可以同时标记多顿。如果这顿之前已经记录过食物，记录会保留，但当天仍按放纵日处理。</p>';
+    mount(shell("放纵餐", U.fmt(date) + " · 把某一顿设为放纵餐", body,
+      '<button class="btn primary" data-act="close-sheet">完成</button>', { wide: true }));
+  }
+
   /* ================= 饮食决策：问问能不能吃 ================= */
   function adviceResultHtml(r) {
     const nut = r.nutrition || {};
@@ -581,6 +607,7 @@
     else if (s.type === "exercise") exerciseSheet();
     else if (s.type === "weight") weightSheet();
     else if (s.type === "activity") activitySheet();
+    else if (s.type === "cheat") cheatSheet();
     else if (s.type === "advice") adviceSheet();
     else if (s.type === "ai") aiSheet();
     else if (s.type === "edit") editSheet();
@@ -1063,6 +1090,19 @@
       App.closeSheet();
       App.render();
       App.toast("活动数据已记录");
+    },
+
+    "toggle-cheat": function (el) {
+      const s = App.ui.sheet;
+      const date = (s && s.type === "cheat" && s.date) ? s.date : App.ui.date;
+      const meal = el.dataset.meal;
+      if (MEALS.indexOf(meal) < 0) return;
+      const d = Store.day(date, false) || {};
+      const on = !Store.isCheatMeal(d, meal);
+      Store.setCheatMeal(date, meal, on);
+      App.render();
+      if (s && s.type === "cheat") render();
+      App.toast(on ? mealName(meal) + "已设为放纵餐，当天不计缺口/预测" : mealName(meal) + "已取消放纵餐");
     },
 
     "advice-ask": function () {

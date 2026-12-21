@@ -68,6 +68,7 @@
       steps: null,
       watchKcal: null,
       watchKind: "active",
+      cheatMeals: [],
       note: "",
       water: 0
     };
@@ -124,6 +125,7 @@
       if (d.steps === undefined) d.steps = null;
       if (d.watchKcal === undefined) d.watchKcal = null;
       if (!d.watchKind) d.watchKind = "active";
+      if (!Array.isArray(d.cheatMeals)) d.cheatMeals = [];
     }
     return d;
   }
@@ -140,6 +142,26 @@
   function dailyBurn(d) {
     if (!d) return 0;
     return (d.exercises || []).reduce(function (a, e) { return a + (Number(e.kcal) || 0); }, 0);
+  }
+
+  function isCheatMeal(d, meal) {
+    return !!(d && MEALS.indexOf(meal) >= 0 && Array.isArray(d.cheatMeals) && d.cheatMeals.indexOf(meal) >= 0);
+  }
+
+  function isCheatDay(d) {
+    return !!(d && Array.isArray(d.cheatMeals) && d.cheatMeals.length > 0);
+  }
+
+  function setCheatMeal(date, meal, on) {
+    if (MEALS.indexOf(meal) < 0) return false;
+    const d = day(date);
+    const list = Array.isArray(d.cheatMeals) ? d.cheatMeals.slice() : [];
+    const i = list.indexOf(meal);
+    if (on && i < 0) list.push(meal);
+    if (!on && i >= 0) list.splice(i, 1);
+    d.cheatMeals = list;
+    save();
+    return on;
   }
 
   function latestBody() {
@@ -161,7 +183,7 @@
   function logged(date) {
     const d = get().logs[date];
     if (!d) return false;
-    return dailyIntake(d) > 0 || (d.exercises && d.exercises.length > 0) || !!d.weight || !!d.bodyFat || !!d.steps || !!d.watchKcal;
+    return isCheatDay(d) || dailyIntake(d) > 0 || (d.exercises && d.exercises.length > 0) || !!d.weight || !!d.bodyFat || !!d.steps || !!d.watchKcal;
   }
 
   function streak() {
@@ -354,6 +376,9 @@
     intake: dailyIntake,
     burn: dailyBurn,
     mealKcal: mealKcal,
+    isCheatMeal: isCheatMeal,
+    isCheatDay: isCheatDay,
+    setCheatMeal: setCheatMeal,
     latestBody: latestBody,
     logged: logged,
     streak: streak,

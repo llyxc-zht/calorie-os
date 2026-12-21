@@ -1,8 +1,8 @@
 {
-  "version": "1.1.0",
-  "name": "热量管家 v1.1.0",
-  "apkUrl": "https://gitee.com/zhanght0313/calorie-os/raw/master/releases/CalorieOS-Android-v1.1.0.apk",
-  "mirrorApkUrl": "https://cdn.jsdelivr.net/gh/llyxc-zht/calorie-os@main/releases/CalorieOS-Android-v1.1.0.apk",
+  "version": "1.1.1",
+  "name": "热量管家 v1.1.1",
+  "apkUrl": "https://gitee.com/zhanght0313/calorie-os/raw/master/releases/CalorieOS-Android-v1.1.1.apk",
+  "mirrorApkUrl": "https://cdn.jsdelivr.net/gh/llyxc-zht/calorie-os@main/releases/CalorieOS-Android-v1.1.1.apk",
   "pageUrl": "https://gitee.com/zhanght0313/calorie-os",
-  "notes": "新增「问问能不能吃」：结合今天剩余热量/蛋白/脂肪/碳水/钠判断能不能吃；Gitee 国内更新源。"
+  "notes": "新增放纵餐：把某一顿设为放纵餐，当天不计入缺口、平均摄入和体脂预测，记录保留。"
 }

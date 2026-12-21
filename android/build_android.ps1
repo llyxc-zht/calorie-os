@@ -35,7 +35,7 @@ Write-Output "== aapt2 link =="
     -A (Join-Path $proj 'assets') `
     --auto-add-overlay `
     --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 18 --version-name '1.1.0'
+    --version-code 19 --version-name '1.1.1'
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Output "== javac =="

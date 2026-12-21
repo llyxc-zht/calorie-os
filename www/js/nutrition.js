@@ -206,11 +206,12 @@
   function recentDeficit(days) {
     const s = Store.get();
     const profile = s.profile;
-    let sum = 0, cnt = 0, intakeSum = 0, exSum = 0;
+    let sum = 0, cnt = 0, intakeSum = 0, exSum = 0, cheatDays = 0;
     for (let i = 0; i < (days || 14); i++) {
       const dt = U.add(U.today(), -i);
       const d = s.logs[dt];
       if (!d) continue;
+      if (Store.isCheatDay && Store.isCheatDay(d)) { cheatDays++; continue; }
       const intake = Store.intake(d);
       if (intake <= 0) continue;
       const tdee = bmr(profile, d.weight || profile.weight, d.bodyFat || profile.bodyFat) * profile.activity;
@@ -221,7 +222,8 @@
       days: cnt,
       avgDeficit: cnt ? sum / cnt : null,
       avgIntake: cnt ? intakeSum / cnt : null,
-      avgExercise: cnt ? exSum / cnt : 0
+      avgExercise: cnt ? exSum / cnt : 0,
+      cheatDays: cheatDays
     };
   }
 

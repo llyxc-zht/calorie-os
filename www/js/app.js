@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.1.0";
+  const APP_VERSION = "1.1.1";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -85,15 +85,25 @@
     const intake = Store.intake(d);
     const exercise = Store.burn(d);
     const allowance = t.targetIntake + exercise;
+    const cheatMeals = Array.isArray(d.cheatMeals) ? d.cheatMeals.slice() : [];
     return {
       t: t, intake: intake, exercise: exercise, allowance: allowance,
       remaining: allowance - intake,
       deficit: t.tdee + exercise - intake,
+      cheatDay: cheatMeals.length > 0,
+      cheatMeals: cheatMeals,
       p: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += n(it.p); }); }); return s; })(),
       f: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += n(it.f); }); }); return s; })(),
       c: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += n(it.c); }); }); return s; })(),
       sodium: (function () { let s = 0; MEALS.forEach(function (m) { (d.meals[m] || []).forEach(function (it) { s += Nutrition.itemSodium(it); }); }); return s; })()
     };
+  }
+
+  function cheatBanner(c) {
+    const names = (c.cheatMeals || []).map(mealName).join("、");
+    return '<div class="cheat-banner fade-up">' + ic("flag") +
+      '<div><b>放纵日</b><span>' + esc(names || "已设置") + ' 已设为放纵餐 · 当天不参与缺口、平均摄入和体脂预测</span></div>' +
+      '<button class="btn sm" data-act="open-cheat">调整</button></div>';
   }
 
   function adviceContext() {
@@ -146,6 +156,7 @@
     const dayWatch = n(dayAct.watchKcal);
     const over = c.remaining < 0;
     const pct = clamp(c.intake / Math.max(1, c.allowance), 0, 1);
+    const ringPct = c.cheatDay ? 1 : pct;
     const C = 2 * Math.PI * 118;
     const bf4 = fc.series[Math.min(28, fc.series.length - 1)];
     const eta = fc.eta;
@@ -162,15 +173,17 @@
       const items = dayData(ui.date).meals[m] || [];
       const kc = items.reduce(function (a, it) { return a + n(it.kcal); }, 0);
       const names = items.map(function (it) { return it.name; }).join(" · ");
+      const cheat = Store.isCheatMeal(dayData(ui.date), m);
       return '' +
-        '<div class="meal-row ' + m.charAt(0) + '">' +
+        '<div class="meal-row ' + m.charAt(0) + (cheat ? " cheat" : "") + '">' +
           '<div class="meal-ico">' + ic(mealIcon(m)) + '</div>' +
           '<div class="meal-main">' +
-            '<div class="t"><b>' + mealName(m) + '</b><span>' + (items.length ? items.length + " 项" : "未记录") + '</span></div>' +
-            '<div class="d">' + (names || "点右侧 + 添加食物") + '</div>' +
+            '<div class="t"><b>' + mealName(m) + '</b>' + (cheat ? '<span class="cheat-mini">' + ic("flag") + '放纵餐</span>' : '<span>' + (items.length ? items.length + " 项" : "未记录") + '</span>') + '</div>' +
+            '<div class="d">' + (cheat ? (names ? "放纵餐 · " + names : "这顿不记录 · 点右侧 × 可取消") : (names || "点右侧 + 添加食物")) + '</div>' +
           '</div>' +
-          '<div class="meal-kcal">' + (kc ? kfmt(kc) : "—") + (kc ? '<small> kcal</small>' : "") + '</div>' +
-          '<button class="meal-add" data-act="open-add-food" data-meal="' + m + '" aria-label="添加">' + ic("plus") + '</button>' +
+          (cheat
+            ? '<div class="meal-kcal cheat-kcal">放纵</div><button class="meal-add cheat-cancel" data-act="toggle-cheat" data-meal="' + m + '" aria-label="取消放纵餐" title="取消放纵餐">' + ic("x") + '</button>'
+            : '<div class="meal-kcal">' + (kc ? kfmt(kc) : "—") + (kc ? '<small> kcal</small>' : "") + '</div><button class="meal-add" data-act="open-add-food" data-meal="' + m + '" aria-label="添加">' + ic("plus") + '</button>') +
         '</div>';
     }).join("");
 
@@ -182,7 +195,10 @@
     }).join("") : '<div class="empty-train">还没有训练记录<br>上传手表/健身 App 截图自动计算消耗</div>';
 
     const insights = [];
-    if (c.intake === 0) {
+    if (c.cheatDay) {
+      const cheatInsightNames = (c.cheatMeals || []).map(mealName).join("、");
+      insights.push({ i: "flag", t: "今天是放纵日（" + esc(cheatInsightNames) + "）。享受美食就好，这一天不计入缺口、平均摄入和体脂预测；明天正常记录即可，不需要补偿性节食。" });
+    } else if (c.intake === 0) {
       insights.push({ i: "utensils", t: "今天还没有记录饮食。先记下第一餐，缺口数据才有意义。" });
     } else {
       if (c.p < c.t.protein - 20) insights.push({ i: "zap", t: "蛋白质还差 <b>" + Math.round(c.t.protein - c.p) + "g</b>，可以补一份鸡胸、鸡蛋或无糖酸奶。" });
@@ -196,25 +212,28 @@
     return '' +
     '<div class="greeting fade-up">' +
       '<div><h1>' + greet() + '，' + esc(state.profile.name || "朋友") + '</h1>' +
-        '<p>' + U.fmt(ui.date, true) + ' · 周' + U.weekday(ui.date) + ' · ' + (c.remaining >= 0 ? "还可摄入 " + kfmt(c.remaining) + " kcal" : "已超出 " + kfmt(-c.remaining) + " kcal") + '</p></div>' +
+        '<p>' + U.fmt(ui.date, true) + ' · 周' + U.weekday(ui.date) + ' · ' + (c.cheatDay ? "放纵日 · 今天不计算缺口" : (c.remaining >= 0 ? "还可摄入 " + kfmt(c.remaining) + " kcal" : "已超出 " + kfmt(-c.remaining) + " kcal")) + '</p></div>' +
       '<div class="streak-pill">' + ic("flame") + '连续记录 ' + Store.streak() + ' 天</div>' +
     '</div>' +
 
+    (c.cheatDay ? cheatBanner(c) : '') +
     '<div class="card hero fade-up">' +
       '<div class="ring-wrap">' +
         '<svg viewBox="0 0 268 268">' +
           '<defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">' +
-            (over ? '<stop offset="0" stop-color="#ff8b7b"/><stop offset="1" stop-color="#ffc46b"/>' : '<stop offset="0" stop-color="#d7ff6a"/><stop offset="1" stop-color="#77e2b4"/>') +
+            (c.cheatDay ? '<stop offset="0" stop-color="#ffc46b"/><stop offset="1" stop-color="#ff8b7b"/>' : (over ? '<stop offset="0" stop-color="#ff8b7b"/><stop offset="1" stop-color="#ffc46b"/>' : '<stop offset="0" stop-color="#d7ff6a"/><stop offset="1" stop-color="#77e2b4"/>')) +
           '</linearGradient></defs>' +
           '<circle class="ring-track" cx="134" cy="134" r="118"/>' +
-          '<circle class="ring-bar" cx="134" cy="134" r="118" stroke="url(#ringGrad)" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - pct)).toFixed(1) + '"/>' +
+          '<circle class="ring-bar" cx="134" cy="134" r="118" stroke="url(#ringGrad)" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - ringPct)).toFixed(1) + '"/>' +
         '</svg>' +
-        '<div class="ring-center">' +
-          '<div class="ring-allow"><span>可摄入</span><b>' + kfmt(c.allowance) + '</b><em>kcal</em></div>' +
-          '<div class="ring-intake"><span>已摄入</span><b>' + kfmt(c.intake) + '</b><em>kcal</em></div>' +
-          '<div class="ring-target">目标缺口 ' + kfmt(c.t.plannedDeficit) + ' kcal</div>' +
-          '<div class="ring-pct' + (intakePct > 100 ? ' over' : '') + '">已摄入 ' + intakePct + '%</div>' +
-        '</div>' +
+        (c.cheatDay
+          ? '<div class="ring-center ring-cheat"><div class="rc-flag">' + ic("flag") + '</div><div class="rc-title">放纵日</div><div class="rc-sub">今天不计算缺口</div><div class="rc-meta">不参与平均摄入与预测</div><div class="rc-recorded">已记录 <b>' + kfmt(c.intake) + '</b> kcal</div></div>'
+          : '<div class="ring-center">' +
+              '<div class="ring-allow"><span>可摄入</span><b>' + kfmt(c.allowance) + '</b><em>kcal</em></div>' +
+              '<div class="ring-intake"><span>已摄入</span><b>' + kfmt(c.intake) + '</b><em>kcal</em></div>' +
+              '<div class="ring-target">目标缺口 ' + kfmt(c.t.plannedDeficit) + ' kcal</div>' +
+              '<div class="ring-pct' + (intakePct > 100 ? ' over' : '') + '">已摄入 ' + intakePct + '%</div>' +
+            '</div>') +
       '</div>' +
       '<div class="hero-stats">' +
         '<div class="macro-list">' +
@@ -228,7 +247,7 @@
         '<div class="hero-kpis">' +
           '<div class="kpi"><div class="k">' + ic("flame") + '总消耗</div><div class="v">' + kfmt(c.t.tdee + c.exercise) + '<small>kcal</small></div></div>' +
           '<div class="kpi"><div class="k">' + ic("dumbbell") + '训练</div><div class="v">' + kfmt(c.exercise) + '<small>kcal</small></div></div>' +
-          '<div class="kpi"><div class="k">' + ic("target") + '计划缺口</div><div class="v">' + kfmt(c.t.plannedDeficit) + '<small>kcal</small></div></div>' +
+          '<div class="kpi"><div class="k">' + ic(c.cheatDay ? "flag" : "target") + (c.cheatDay ? '放纵日' : '计划缺口') + '</div><div class="v">' + (c.cheatDay ? "不计" : kfmt(c.t.plannedDeficit) + '<small>kcal</small>') + '</div></div>' +
         '</div>' +
       '</div>' +
     '</div>' +
@@ -256,9 +275,12 @@
     '<div class="dash-grid fade-up">' +
       '<div class="dash-col">' +
         '<div class="card"><div class="card-head"><div class="card-title">' + ic("utensils") + '今日饮食</div>' +
-          '<span class="card-sub">' + (c.intake ? kfmt(c.intake) + " kcal" : "等待记录") + '</span></div>' +
+          '<div style="display:flex;align-items:center;gap:4px">' +
+            '<span class="card-sub">' + (c.cheatDay ? "放纵日" : (c.intake ? kfmt(c.intake) + " kcal" : "等待记录")) + '</span>' +
+            '<button class="link-btn cheat-link' + (c.cheatDay ? " active" : "") + '" data-act="open-cheat">' + ic("flag") + (c.cheatDay ? "调整" : "放纵餐") + '</button>' +
+          '</div></div>' +
           '<div class="meal-list">' + meals + '</div></div>' +
-        '<div class="card"><div class="card-head"><div class="card-title">' + ic("sparkles") + '今日建议</div><span class="card-sub">基于你的目标</span></div>' +
+        '<div class="card"><div class="card-head"><div class="card-title">' + ic("sparkles") + '今日建议</div><span class="card-sub">' + (c.cheatDay ? "放纵日" : "基于你的目标") + '</span></div>' +
           '<div class="insight">' + insights.slice(0, 3).map(function (x) {
             return '<div class="insight-item"><div class="ii">' + ic(x.i) + '</div><p>' + x.t + '</p></div>';
           }).join("") + '</div></div>' +
@@ -319,12 +341,15 @@
     const mealCards = MEALS.map(function (m) {
       const items = dayData(ui.date).meals[m] || [];
       const kc = items.reduce(function (a, it) { return a + n(it.kcal); }, 0);
-      return '<div class="card diary-meal">' +
+      const cheat = Store.isCheatMeal(dayData(ui.date), m);
+      return '<div class="card diary-meal' + (cheat ? " cheat" : "") + '">' +
         '<div class="diary-meal-head"><div class="meal-ico">' + ic(mealIcon(m)) + '</div>' +
-          '<div class="dm"><b>' + mealName(m) + '</b><span>' + (items.length ? items.length + " 项 · " + Math.round(items.reduce(function (a, it) { return a + n(it.grams); }, 0)) + " g" : "还没有记录") + '</span></div>' +
-          '<div class="kcal num">' + (kc ? kfmt(kc) + ' <small class="muted">kcal</small>' : '') + '</div>' +
-          '<button class="meal-add" data-act="open-add-food" data-meal="' + m + '">' + ic("plus") + '</button></div>' +
-        (items.length ? '<div class="item-list">' + items.map(function (it) {
+          '<div class="dm"><b>' + mealName(m) + (cheat ? ' <span class="cheat-mini">' + ic("flag") + '放纵餐</span>' : '') + '</b><span>' + (cheat ? (items.length ? items.length + " 项记录保留 · 不参与当天统计" : "这顿不记录") : (items.length ? items.length + " 项 · " + Math.round(items.reduce(function (a, it) { return a + n(it.grams); }, 0)) + " g" : "还没有记录")) + '</span></div>' +
+          '<div class="kcal num">' + (cheat ? '<span class="cheat-text">放纵</span>' : (kc ? kfmt(kc) + ' <small class="muted">kcal</small>' : '')) + '</div>' +
+          (cheat
+            ? '<button class="meal-add cheat-cancel" data-act="toggle-cheat" data-meal="' + m + '" title="取消放纵餐" aria-label="取消放纵餐">' + ic("x") + '</button>'
+            : '<button class="meal-add" data-act="open-add-food" data-meal="' + m + '">' + ic("plus") + '</button>') + '</div>' +
+        (items.length ? '<div class="item-list' + (cheat ? " cheat-items" : "") + '">' + items.map(function (it) {
           return '<div class="food-item" data-act="edit-item" data-meal="' + m + '" data-id="' + it.id + '">' +
             '<div class="food-thumb">' + (it.photoId ? '<img data-photo="' + it.photoId + '" style="display:none" alt="">' : '') + ic("utensils") + '</div>' +
             '<div class="food-main"><div class="n">' + esc(it.name) + (it.source === "ai" ? ' <span class="badge lime">AI</span>' : '') + '</div>' +
@@ -344,14 +369,18 @@
         '<button class="ri-del" data-act="del-exercise" data-id="' + e.id + '">' + ic("trash") + '</button></div>';
     }).join("") : '<div class="empty-train">还没有训练记录</div>';
 
-    return '<div class="page-head fade-up"><div><h1>饮食记录</h1><p>' + U.fmt(ui.date, true) + ' · 周' + U.weekday(ui.date) + ' · 每一口都算数</p></div>' +
-      '<div style="display:flex;gap:8px"><button class="btn sm" data-act="open-weight">' + ic("scale") + '身体数据</button>' +
+    return '<div class="page-head fade-up"><div><h1>饮食记录</h1><p>' + U.fmt(ui.date, true) + ' · 周' + U.weekday(ui.date) + ' · ' + (c.cheatDay ? "放纵日 · 不计算缺口" : "每一口都算数") + '</p></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="open-weight">' + ic("scale") + '身体数据</button>' +
+      '<button class="btn sm" data-act="open-cheat">' + ic("flag") + '放纵餐</button>' +
       '<button class="btn sm primary" data-act="open-add-food" data-meal="' + guessMeal() + '">' + ic("plus") + '记一餐</button></div></div>' +
       '<div class="date-strip">' + strip + '</div>' +
+      (c.cheatDay ? cheatBanner(c) : '') +
       '<div class="diary-summary">' +
-        '<div class="sum-cell"><div class="k">摄入</div><div class="v">' + kfmt(c.intake) + ' <small>kcal</small></div></div>' +
+        '<div class="sum-cell"><div class="k">' + (c.cheatDay ? "已记录摄入" : "摄入") + '</div><div class="v">' + kfmt(c.intake) + ' <small>kcal</small></div></div>' +
         '<div class="sum-cell"><div class="k">总消耗</div><div class="v">' + kfmt(c.t.tdee + c.exercise) + ' <small>kcal</small></div></div>' +
-        '<div class="sum-cell ' + (c.deficit >= 0 ? "lime" : "coral") + '"><div class="k">' + (c.deficit >= 0 ? "热量缺口" : "热量盈余") + '</div><div class="v">' + kfmt(Math.abs(c.deficit)) + ' <small>kcal</small></div></div>' +
+        (c.cheatDay
+          ? '<div class="sum-cell cheat-cell"><div class="k">放纵日</div><div class="v">不计缺口</div></div>'
+          : '<div class="sum-cell ' + (c.deficit >= 0 ? "lime" : "coral") + '"><div class="k">' + (c.deficit >= 0 ? "热量缺口" : "热量盈余") + '</div><div class="v">' + kfmt(Math.abs(c.deficit)) + ' <small>kcal</small></div></div>') +
         '<div class="sum-cell"><div class="k">蛋白质</div><div class="v">' + Math.round(c.p) + ' <small>/ ' + c.t.protein + ' g</small></div></div>' +
       '</div>' +
       '<div class="diary-layout"><div>' + mealCards + '</div>' +
@@ -398,7 +427,7 @@
       for (let i = 13; i >= 0; i--) {
         const dt = U.add(U.today(), -i);
         const d = state.logs[dt];
-        if (!d) continue;
+        if (!d || Store.isCheatDay(d)) continue;
         const intake = Store.intake(d);
         if (intake > 0) intakePts.push({ date: dt, value: intake });
         if (intake > 0) burnPts.push({ date: dt, value: Math.round(Nutrition.targets(state.profile, dt).tdee + Store.burn(d)) });
@@ -422,15 +451,18 @@
     for (let i = 6; i >= 0; i--) {
       const dt = U.add(U.today(), -i);
       const d = state.logs[dt];
-      if (!d || Store.intake(d) === 0) { dayStats.push({ date: dt, deficit: null }); continue; }
+      if (!d) { dayStats.push({ date: dt, deficit: null }); continue; }
+      if (Store.isCheatDay(d)) { dayStats.push({ date: dt, deficit: null, cheat: true }); continue; }
+      if (Store.intake(d) === 0) { dayStats.push({ date: dt, deficit: null }); continue; }
       const t = Nutrition.targets(state.profile, dt);
       dayStats.push({ date: dt, deficit: t.tdee + Store.burn(d) - Store.intake(d) });
     }
     const maxAbs = Math.max.apply(null, dayStats.map(function (x) { return Math.abs(x.deficit || 0); }).concat([1]));
     const bars = dayStats.map(function (x) {
       const h = x.deficit === null ? 3 : Math.max(4, Math.abs(x.deficit) / maxAbs * 100);
-      return '<div class="week-bar ' + (x.deficit === null ? "" : x.deficit < 0 ? "over" : "") + '" title="' + (x.deficit === null ? "未记录" : kfmt(x.deficit) + " kcal") + '">' +
-        '<i style="height:' + h + '%"></i><span>周' + U.weekday(x.date) + '</span></div>';
+      const cls = x.cheat ? "cheat" : (x.deficit === null ? "" : x.deficit < 0 ? "over" : "");
+      return '<div class="week-bar ' + cls + '" title="' + (x.cheat ? "放纵日，不计入" : x.deficit === null ? "未记录" : kfmt(x.deficit) + " kcal") + '">' +
+        '<i style="height:' + (x.cheat ? 35 : h) + '%"></i><span>' + (x.cheat ? "放纵" : "周" + U.weekday(x.date)) + '</span></div>';
     }).join("");
 
     return '<div class="page-head fade-up"><div><h1>趋势预测</h1><p>用真实的每日缺口，推算体脂与体重的走向</p></div>' +
@@ -444,7 +476,8 @@
         '<div class="sum-cell"><div class="k">当前体重</div><div class="v">' + one(body.weight) + ' <small>kg</small></div></div>' +
         '<div class="sum-cell"><div class="k">当前体脂</div><div class="v">' + one(body.bodyFat) + ' <small>%</small></div></div>' +
         '<div class="sum-cell"><div class="k">近 7 天体重变化</div><div class="v ' + (w7 > 0 ? "up" : "") + '">' + (w7 === null ? "—" : (w7 > 0 ? "+" : "") + w7.toFixed(1)) + ' <small>kg</small></div></div>' +
-        '<div class="sum-cell"><div class="k">近 14 天平均缺口' + (avg.days && avg.days < 14 ? '（' + avg.days + ' 天）' : '') + '</div><div class="v">' + (avg.days ? kfmt(avg.avgDeficit) : "—") + ' <small>kcal</small></div></div>' +
+        '<div class="sum-cell"><div class="k">近 14 天平均缺口' + (avg.days && avg.days < 14 ? '（' + avg.days + ' 天）' : '') + '</div><div class="v">' + (avg.days ? kfmt(avg.avgDeficit) : "—") + ' <small>kcal</small></div>' +
+          (avg.cheatDays ? '<div class="tiny muted" style="margin-top:4px">已剔除 ' + avg.cheatDays + ' 个放纵日</div>' : '') + '</div>' +
       '</div>' +
 
       '<div class="trend-layout">' +
@@ -472,7 +505,7 @@
         '<span class="card-sub">柱子越高，缺口越大</span></div><div class="week-bars">' + bars + '</div></div>' +
 
       '<div class="card" style="margin-top:18px"><div class="card-head"><div class="card-title">' + ic("info") + '预测是怎么算的</div></div>' +
-        '<p class="small muted" style="margin:0;line-height:1.75">基础代谢采用 Katch-McArdle 公式（有体脂数据时）或 Mifflin-St Jeor；TDEE = 基础代谢 × 活动系数 + 训练消耗。每 7700 kcal 缺口约减少 1kg 脂肪。预测会随体重下降自动降低基础代谢，因此越接近目标，速度会自然变慢。水分、糖原和测量误差会造成短期波动，请以 7 天平均值为准。</p></div>';
+        '<p class="small muted" style="margin:0;line-height:1.75">基础代谢采用 Katch-McArdle 公式（有体脂数据时）或 Mifflin-St Jeor；TDEE = 基础代谢 × 活动系数 + 训练消耗。每 7700 kcal 缺口约减少 1kg 脂肪。预测会随体重下降自动降低基础代谢，因此越接近目标，速度会自然变慢。标记为放纵餐的日期不计入近 14 天平均缺口、平均摄入和预测。水分、糖原和测量误差会造成短期波动，请以 7 天平均值为准。</p></div>';
   }
 
   /* ================= 我的 ================= */
@@ -785,6 +818,7 @@
     },
     "open-ai": function () { openSheet("ai", {}); },
     "open-advice": function () { openSheet("advice", { query: "", result: null }); },
+    "open-cheat": function () { openSheet("cheat", { date: ui.date }); },
     "close-sheet": closeSheet,
     "sheet-backdrop": function (el, e) { if (e.target === el) closeSheet(); },
     "edit-item": function (el) { if (window.Sheets) Sheets.openEditItem(ui.date, el.dataset.meal, el.dataset.id); },
