@@ -101,6 +101,11 @@
       state = defaultState();
     }
     if (!state.logs) state.logs = {};
+    if (state.profile) {
+      const pp = Number(state.profile.proteinPerKg);
+      if (!isFinite(pp) || pp < 1.2) state.profile.proteinPerKg = 1.8;
+      else if (pp > 2) state.profile.proteinPerKg = 2;
+    }
     return state;
   }
 

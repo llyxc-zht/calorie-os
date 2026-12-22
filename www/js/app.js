@@ -4,7 +4,7 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   const state = Store.init();
   const ui = { tab: "today", date: U.today(), metric: "weight", sheet: null, charts: [], onboard: null };
-  const APP_VERSION = "1.1.1";
+  const APP_VERSION = "1.1.2";
   const ACT = { 1.2: "久坐少动", 1.35: "轻度活动", 1.5: "中度活动", 1.65: "高强度" };
 
   function esc(s) {
@@ -106,6 +106,19 @@
       '<button class="btn sm" data-act="open-cheat">调整</button></div>';
   }
 
+  function rangeRemainText(consumed, range, unit, decimals) {
+    const cur = n(consumed), lo = n(range && range.min), hi = n(range && range.max);
+    const fmt = function (v) { return decimals ? one(v) : kfmt(v); };
+    if (cur < lo) return "还需 " + fmt(lo - cur) + unit;
+    if (cur > hi) return "超 " + fmt(cur - hi) + unit;
+    return "余 " + fmt(hi - cur) + unit;
+  }
+
+  function rangeRemainClass(consumed, range) {
+    const cur = n(consumed), lo = n(range && range.min), hi = n(range && range.max);
+    return cur < lo ? "need" : cur > hi ? "over" : "";
+  }
+
   function adviceContext() {
     const date = U.today();
     const c = calc(date);
@@ -123,18 +136,24 @@
       },
       targets: {
         kcal: t.targetIntake,
-        protein: t.protein,
-        fat: t.fat,
-        carbs: t.carbs,
-        sodium: t.sodium
+        protein: t.proteinMax,
+        fat: t.fatMax,
+        carbs: t.carbsMax,
+        sodium: t.sodiumMax
+      },
+      ranges: {
+        protein: { min: t.proteinMin, max: t.proteinMax },
+        fat: { min: t.fatMin, max: t.fatMax },
+        carbs: { min: t.carbsMin, max: t.carbsMax },
+        sodium: { min: t.sodiumMin, max: t.sodiumMax }
       },
       allowance: Math.round(c.allowance),
       remaining: {
         kcal: Math.round(c.remaining),
-        protein: +(t.protein - c.p).toFixed(1),
-        fat: +(t.fat - c.f).toFixed(1),
-        carbs: +(t.carbs - c.c).toFixed(1),
-        sodium: t.sodium - Math.round(c.sodium)
+        protein: +(t.proteinMax - c.p).toFixed(1),
+        fat: +(t.fatMax - c.f).toFixed(1),
+        carbs: +(t.carbsMax - c.c).toFixed(1),
+        sodium: t.sodiumMax - Math.round(c.sodium)
       },
       exerciseKcal: Math.round(c.exercise),
       plannedDeficit: t.plannedDeficit,
@@ -147,6 +166,12 @@
   function viewToday() {
     const c = calc(ui.date);
     const advCtx = adviceContext();
+    const advStats = [
+      { t: "热量 " + (advCtx.remaining.kcal < 0 ? "已超 " + kfmt(-advCtx.remaining.kcal) : "剩 " + kfmt(advCtx.remaining.kcal)) + " kcal", cls: advCtx.remaining.kcal < 0 ? "over" : "" },
+      { t: "碳水 " + rangeRemainText(advCtx.consumed.carbs, advCtx.ranges.carbs, "g", true), cls: rangeRemainClass(advCtx.consumed.carbs, advCtx.ranges.carbs) },
+      { t: "蛋白 " + rangeRemainText(advCtx.consumed.protein, advCtx.ranges.protein, "g", true), cls: rangeRemainClass(advCtx.consumed.protein, advCtx.ranges.protein) },
+      { t: "脂肪 " + rangeRemainText(advCtx.consumed.fat, advCtx.ranges.fat, "g", true), cls: rangeRemainClass(advCtx.consumed.fat, advCtx.ranges.fat) }
+    ];
     const intakePct = c.allowance > 0 ? Math.round(c.intake / c.allowance * 100) : 0;
     const body = Nutrition.currentBody();
     const fc = Nutrition.forecast(120);
@@ -163,10 +188,10 @@
     const etaWeeks = eta ? Math.max(0, Math.round(U.diff(U.today(), eta.date) / 7)) : null;
 
     const macro = [
-      { k: "蛋白质", v: c.p, t: c.t.protein, cls: "p", color: "var(--mint)", unit: "g" },
-      { k: "脂肪", v: c.f, t: c.t.fat, cls: "f", color: "var(--amber)", unit: "g" },
-      { k: "碳水", v: c.c, t: c.t.carbs, cls: "c", color: "var(--blue)", unit: "g" },
-      { k: "钠", v: c.sodium, t: c.t.sodium, cls: "na", color: "var(--coral)", unit: "mg" }
+      { k: "蛋白质", v: c.p, min: c.t.proteinMin, max: c.t.proteinMax, cls: "p", color: "var(--mint)", unit: "g" },
+      { k: "脂肪", v: c.f, min: c.t.fatMin, max: c.t.fatMax, cls: "f", color: "var(--amber)", unit: "g" },
+      { k: "碳水", v: c.c, min: c.t.carbsMin, max: c.t.carbsMax, cls: "c", color: "var(--blue)", unit: "g" },
+      { k: "钠", v: c.sodium, min: c.t.sodiumMin, max: c.t.sodiumMax, cls: "na", color: "var(--coral)", unit: "mg" }
     ];
 
     const meals = MEALS.map(function (m) {
@@ -201,11 +226,20 @@
     } else if (c.intake === 0) {
       insights.push({ i: "utensils", t: "今天还没有记录饮食。先记下第一餐，缺口数据才有意义。" });
     } else {
-      if (c.p < c.t.protein - 20) insights.push({ i: "zap", t: "蛋白质还差 <b>" + Math.round(c.t.protein - c.p) + "g</b>，可以补一份鸡胸、鸡蛋或无糖酸奶。" });
+      if (c.p < c.t.proteinMin) insights.push({ i: "zap", t: "蛋白质距最低还差 <b>" + Math.round(c.t.proteinMin - c.p) + "g</b>（最低 " + c.t.proteinMin + "g），可以补一份鸡胸、鸡蛋或无糖酸奶。" });
+      else if (c.p > c.t.proteinMax) insights.push({ i: "info", t: "蛋白质超过上限 <b>" + Math.round(c.p - c.t.proteinMax) + "g</b>，通常不必紧张，注意总热量即可。" });
       if (c.deficit < 100) insights.push({ i: "flame", t: "今天缺口偏小。晚餐少一点主食，或散步 30 分钟即可补上。" });
-      else if (c.deficit > Math.max(900, c.t.plannedDeficit * 1.6)) insights.push({ i: "info", t: "缺口偏大（<b>" + kfmt(c.deficit) + " kcal</b>），长期容易掉肌肉，建议加一份蛋白质。" });
+      else if (c.deficit > Math.max(900, c.t.plannedDeficit * 1.6)) insights.push({ i: "info", t: "缺口偏大（<b>" + kfmt(c.deficit) + " kcal</b>），长期容易掉肌肉，建议适当增加整体摄入；如果蛋白质还没到最低，优先补蛋白。" });
       if (c.intake > c.allowance + 250) insights.push({ i: "info", t: "今天摄入超出预算 <b>" + kfmt(c.intake - c.allowance) + " kcal</b>，明天回到节奏即可，不必补偿性节食。" });
-      if (!insights.length) insights.push({ i: "check", t: "节奏很好。蛋白质和缺口都在计划内，继续保持。" });
+      if (!insights.length) {
+        const rangeOk = [
+          [c.p, c.t.proteinMin, c.t.proteinMax],
+          [c.f, c.t.fatMin, c.t.fatMax],
+          [c.c, c.t.carbsMin, c.t.carbsMax],
+          [c.sodium, c.t.sodiumMin, c.t.sodiumMax]
+        ].every(function (x) { return x[0] >= x[1] && x[0] <= x[2]; });
+        insights.push({ i: "check", t: rangeOk ? "碳蛋脂和钠都在范围内，缺口也在计划内，继续保持。" : "缺口在计划内，碳蛋脂和钠的范围状态见首页进度条。" });
+      }
     }
     if (!body.date) insights.push({ i: "scale", t: "还没有体重/体脂记录。建议每周固定 2–3 次晨起空腹测量，预测会更准。" });
 
@@ -238,10 +272,15 @@
       '<div class="hero-stats">' +
         '<div class="macro-list">' +
           macro.map(function (x) {
-            const p = clamp(x.v / Math.max(1, x.t) * 100, 0, 100);
-            return '<div class="macro-row"><div class="top"><div class="name"><i style="background:' + x.color + '"></i>' + x.k + '</div>' +
-              '<div class="val"><b>' + Math.round(x.v) + '</b> / ' + x.t + ' ' + (x.unit || "g") + '</div></div>' +
-              '<div class="macro-bar ' + x.cls + '"><i style="width:' + p + '%"></i></div></div>';
+            const st = Nutrition.rangeStatus(x.v, x.min, x.max);
+            const scale = Math.max(n(x.max) * 1.15, n(x.v) * 1.05, 1);
+            const minPct = clamp(n(x.min) / scale * 100, 0, 100);
+            const maxPct = clamp(n(x.max) / scale * 100, 0, 100);
+            const fillPct = clamp(n(x.v) / scale * 100, 0, 100);
+            return '<div class="macro-row ' + st.key + '"><div class="top"><div class="name"><i style="background:' + x.color + '"></i>' + x.k + '</div>' +
+              '<div class="val"><b>' + kfmt(x.v) + '</b> / <span class="range-text">' + kfmt(x.min) + '–' + kfmt(x.max) + '</span> ' + (x.unit || "g") +
+              ' <span class="macro-state ' + st.key + '">' + st.label + '</span></div></div>' +
+              '<div class="macro-bar ' + x.cls + ' range-bar"><span class="mb-range" style="left:' + minPct.toFixed(1) + '%;width:' + Math.max(0, maxPct - minPct).toFixed(1) + '%"></span><i class="mb-fill" style="width:' + fillPct.toFixed(1) + '%"></i></div></div>';
           }).join("") +
         '</div>' +
         '<div class="hero-kpis">' +
@@ -261,12 +300,9 @@
 
     '<button class="advice-cta fade-up" data-act="open-advice">' +
       '<div class="advice-cta-icon">' + ic("sparkles") + '</div>' +
-      '<div class="advice-cta-main"><b>问问能不能吃</b><span>结合今天剩余的碳水、蛋白、脂肪和热量，帮你判断现在适不适合吃</span>' +
+      '<div class="advice-cta-main"><b>问问能不能吃</b><span>结合今天的碳蛋脂和钠范围，帮你判断现在适不适合吃</span>' +
         '<div class="advice-cta-stats">' +
-          '<span' + (advCtx.remaining.kcal < 0 ? ' class="over"' : '') + '>热量 ' + (advCtx.remaining.kcal < 0 ? "已超 " + kfmt(-advCtx.remaining.kcal) : "剩 " + kfmt(advCtx.remaining.kcal)) + ' kcal</span>' +
-          '<span' + (advCtx.remaining.carbs < 0 ? ' class="over"' : '') + '>碳水 ' + (advCtx.remaining.carbs < 0 ? "已超 " + one(-advCtx.remaining.carbs) : "剩 " + one(advCtx.remaining.carbs)) + 'g</span>' +
-          '<span' + (advCtx.remaining.protein < 0 ? ' class="over"' : '') + '>蛋白 ' + (advCtx.remaining.protein < 0 ? "已超 " + one(-advCtx.remaining.protein) : "剩 " + one(advCtx.remaining.protein)) + 'g</span>' +
-          '<span' + (advCtx.remaining.fat < 0 ? ' class="over"' : '') + '>脂肪 ' + (advCtx.remaining.fat < 0 ? "已超 " + one(-advCtx.remaining.fat) : "剩 " + one(advCtx.remaining.fat)) + 'g</span>' +
+          advStats.map(function (x) { return '<span' + (x.cls ? ' class="' + x.cls + '"' : '') + '>' + x.t + '</span>'; }).join("") +
         '</div>' +
       '</div>' +
       '<span class="advice-cta-go">问一问' + ic("right") + '</span>' +
@@ -325,6 +361,7 @@
   /* ================= 饮食记录 ================= */
   function viewDiary() {
     const c = calc(ui.date);
+    const pState = Nutrition.rangeStatus(c.p, c.t.proteinMin, c.t.proteinMax);
     const body = state.logs[ui.date] || {};
     const days = [];
     for (let i = 3; i >= -3; i--) {
@@ -381,7 +418,7 @@
         (c.cheatDay
           ? '<div class="sum-cell cheat-cell"><div class="k">放纵日</div><div class="v">不计缺口</div></div>'
           : '<div class="sum-cell ' + (c.deficit >= 0 ? "lime" : "coral") + '"><div class="k">' + (c.deficit >= 0 ? "热量缺口" : "热量盈余") + '</div><div class="v">' + kfmt(Math.abs(c.deficit)) + ' <small>kcal</small></div></div>') +
-        '<div class="sum-cell"><div class="k">蛋白质</div><div class="v">' + Math.round(c.p) + ' <small>/ ' + c.t.protein + ' g</small></div></div>' +
+        '<div class="sum-cell"><div class="k">蛋白质 <span class="macro-state ' + pState.key + '">' + pState.label + '</span></div><div class="v">' + Math.round(c.p) + ' <small>/ ' + kfmt(c.t.proteinMin) + '–' + kfmt(c.t.proteinMax) + ' g</small></div></div>' +
       '</div>' +
       '<div class="diary-layout"><div>' + mealCards + '</div>' +
         '<div class="diary-right">' +
@@ -529,7 +566,7 @@
       return '<button class="chip ' + (Number(p.goalRate) === r ? "active" : "") + '" data-act="set-goal-rate" data-rate="' + r + '">' + (r === 0 ? "维持" : "−" + r + " kg/周") + '</button>';
     }).join("");
 
-    const proteinBtn = [1.6, 1.8, 2.0, 2.2].map(function (r) {
+    const proteinBtn = [1.6, 1.8, 2.0].map(function (r) {
       return '<button class="chip ' + (Number(p.proteinPerKg) === r ? "active" : "") + '" data-act="set-protein" data-v="' + r + '">' + r + ' g/kg</button>';
     }).join("");
 
@@ -565,11 +602,16 @@
               '<div class="field"><label>目标体脂率</label><div class="input-group"><input class="input" id="pf-target-bf" type="number" step="0.1" value="' + one(p.targetBodyFat) + '"><span class="unit">%</span></div></div>' +
               '<div class="field"><label>每日目标摄入</label><div class="input-group"><input class="input" value="' + t.targetIntake + '" disabled><span class="unit">kcal</span></div></div>' +
             '</div>' +
-            '<div class="small muted" style="margin:14px 0 8px">蛋白质目标</div>' +
+            '<div class="small muted" style="margin:14px 0 8px">蛋白质上限（最低按 1.2 g/kg）</div>' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap">' + proteinBtn + '</div>' +
+            '<div class="tiny muted" style="margin-top:7px">当前范围：' + t.proteinMin + '–' + t.proteinMax + ' g</div>' +
             '<div class="plan-preview" style="margin-top:16px">' +
               '<div class="plan-line"><span>基础代谢 BMR' + (p.scaleBmr ? '（体脂秤）' : '') + '</span><b>' + kfmt(t.bmr) + ' kcal</b></div>' +
               '<div class="plan-line"><span>每日总消耗 TDEE</span><b>' + kfmt(t.tdee) + ' kcal</b></div>' +
+              '<div class="plan-line"><span>蛋白质范围</span><b>' + kfmt(t.proteinMin) + '–' + kfmt(t.proteinMax) + ' g</b></div>' +
+              '<div class="plan-line"><span>脂肪范围</span><b>' + kfmt(t.fatMin) + '–' + kfmt(t.fatMax) + ' g</b></div>' +
+              '<div class="plan-line"><span>碳水范围</span><b>' + kfmt(t.carbsMin) + '–' + kfmt(t.carbsMax) + ' g</b></div>' +
+              '<div class="plan-line"><span>钠范围</span><b>' + kfmt(t.sodiumMin) + '–' + kfmt(t.sodiumMax) + ' mg</b></div>' +
               '<div class="plan-line"><span>预计达成目标</span><b class="lime">' + etaText + '</b></div>' +
             '</div>' +
             '<button class="btn wide" data-act="save-goal">保存计划</button>' +

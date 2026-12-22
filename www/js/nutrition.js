@@ -1,6 +1,7 @@
 /* 营养计算 · 文本解析 · 体脂预测 */
 (function () {
   const KCAL_PER_KG_FAT = 7700;
+  const SODIUM_MIN = 1500;
   const SODIUM_TARGET = 2000;
 
   function n(v) { const x = Number(v); return isFinite(x) ? x : 0; }
@@ -57,24 +58,53 @@
     const planned = rate * KCAL_PER_KG_FAT / 7;
     const minIntake = (profile || s.profile).sex === "female" ? 1200 : 1500;
     let intake = Math.max(minIntake, tdee - planned);
+    const targetKcal = Math.round(intake);
     const dayData = date ? Store.day(date, false) : null;
     const exercise = dayData ? Store.burn(dayData) : 0;
-    const pPerKg = n((profile || s.profile).proteinPerKg) || 1.8;
-    const protein = Math.round(pPerKg * body.weight);
-    const fat = Math.round(Math.max(body.weight * 0.75, intake * 0.2 / 9));
-    const carbs = Math.max(0, Math.round((intake - protein * 4 - fat * 9) / 4));
+    // 范围口径：
+    // 蛋白质：1.2 g/kg（减重期最低） —— 上限按用户选的 1.6–2.0 g/kg（常见高蛋白上限 2.0）
+    // 脂肪：DRIs 2023 建议 20%–30% 总能量
+    // 碳水：40%–60% 总能量，并用蛋白质/脂肪范围做能量平衡校验
+    // 钠：DRIs 2023 适宜摄入量 1500mg——WHO/中国指南上限 2000mg
+    const pPerKg = clamp(n((profile || s.profile).proteinPerKg) || 1.8, 1.2, 2.0);
+    const proteinMin = Math.round(body.weight * 1.2);
+    const proteinMax = Math.max(proteinMin, Math.round(body.weight * pPerKg));
+    const fatMin = Math.max(0, Math.round(targetKcal * 0.20 / 9));
+    const fatMax = Math.max(fatMin, Math.round(targetKcal * 0.30 / 9));
+    const carbsMinByBalance = Math.ceil((targetKcal - proteinMax * 4 - fatMax * 9) / 4);
+    const carbsMaxByBalance = Math.floor((targetKcal - proteinMin * 4 - fatMin * 9) / 4);
+    const carbsMin = Math.max(Math.round(targetKcal * 0.40 / 4), carbsMinByBalance);
+    const carbsMax = Math.max(carbsMin, Math.min(Math.round(targetKcal * 0.60 / 4), carbsMaxByBalance));
+    const protein = proteinMax;
+    const fat = fatMax;
+    const carbs = carbsMax;
     return {
       bmr: Math.round(b),
       tdee: Math.round(tdee),
       plannedDeficit: Math.round(planned),
-      targetIntake: Math.round(intake),
+      targetIntake: targetKcal,
       exercise: Math.round(exercise),
-      allowance: Math.round(intake + exercise),
+      allowance: Math.round(targetKcal + exercise),
       protein: protein,
       fat: fat,
       carbs: carbs,
+      proteinMin: proteinMin,
+      proteinMax: proteinMax,
+      fatMin: fatMin,
+      fatMax: fatMax,
+      carbsMin: carbsMin,
+      carbsMax: carbsMax,
+      sodiumMin: SODIUM_MIN,
+      sodiumMax: SODIUM_TARGET,
       sodium: SODIUM_TARGET
     };
+  }
+
+  function rangeStatus(value, min, max) {
+    const v = n(value), lo = n(min), hi = n(max);
+    if (v < lo) return { key: "below", label: "不足", diff: lo - v };
+    if (v > hi) return { key: "over", label: "超", diff: v - hi };
+    return { key: "ok", label: "正常", diff: 0 };
   }
 
   function itemFromFood(food, grams) {
@@ -494,7 +524,7 @@
       const tight = rows.filter(function (x) { return x[2] > 0; }).sort(function (a, b) { return b[1] / b[2] - a[1] / a[2]; })[0];
       if (tight) reasons.push(tight[0] + "是最紧的一项，约占今日剩余的 " + Math.round(tight[1] / tight[2] * 100) + "%。");
       if (rem.protein > 0 && nutrition.protein > rem.protein) {
-        reasons.push("蛋白质会超过目标 " + span(nutrition.protein - rem.protein) + "g，通常不必担心，但要看总热量。");
+        reasons.push("蛋白质会超过范围上限 " + span(nutrition.protein - rem.protein) + "g，通常不必担心，但要看总热量。");
       }
     }
 
@@ -537,9 +567,11 @@
 
   window.Nutrition = {
     KCAL_PER_KG_FAT: KCAL_PER_KG_FAT,
+    SODIUM_MIN: SODIUM_MIN,
     SODIUM_TARGET: SODIUM_TARGET,
     bmr: bmr,
     targets: targets,
+    rangeStatus: rangeStatus,
     itemFromFood: itemFromFood,
     sumItems: sumItems,
     itemSodium: itemSodium,

@@ -481,7 +481,7 @@
     } else {
       html += '<div class="advice-portion warn"><b>今天先不吃这一份</b><span>吃完会挤占后面的额度</span></div>';
     }
-    html += '<div class="advice-compare"><div class="advice-compare-title">' + (useRec ? "建议份量 vs 今日剩余" : "一份吃完 vs 今日剩余") + '</div>' +
+    html += '<div class="advice-compare"><div class="advice-compare-title">' + (useRec ? "建议份量 vs 距范围上限余量" : "一份吃完 vs 距范围上限余量") + '</div>' +
       compareRow("热量", use.kcal, rem.kcal, "kcal", false) +
       compareRow("蛋白质", use.protein, rem.protein, "g", true) +
       compareRow("脂肪", use.fat, rem.fat, "g", true) +
@@ -528,7 +528,7 @@
       const txt = digits ? (Math.round(Math.abs(x) * 10) / 10).toFixed(1).replace(/\.0$/, "") : kfmt(Math.abs(x));
       return '<div class="advice-budget-cell' + (over ? " over" : "") + '"><span>' + label + '</span><b>' + (over ? "已超 " : "") + txt + '</b><em>' + unit + '</em></div>';
     };
-    let body = '<div class="advice-budget"><div class="ab-head"><b>今天的剩余额度</b><span>' + U.fmt(U.today()) +
+    let body = '<div class="advice-budget"><div class="ab-head"><b>今天距离范围上限的额度</b><span>' + U.fmt(U.today()) +
       ' · 已摄入 ' + kfmt(ctx.consumed.kcal) + ' / 可摄入 ' + kfmt(ctx.allowance) + ' kcal</span></div><div class="ab-grid">' +
       budgetCell("热量", rem.kcal, "kcal", false) +
       budgetCell("蛋白质", rem.protein, "g", true) +
@@ -546,12 +546,12 @@
     if (!AI.ready()) {
       body += '<div class="ai-status warn">' + ic("info") + '<div><b>还没配置 AI 接口</b><p>现在只能用本地食物库估算，问「豌杂面」这类库里有记录的食物可以；自由描述的菜可能认不出来。配置接口后可用 AI 估算任意食物。</p><button class="btn sm" style="margin-top:8px" data-act="open-ai">去配置</button></div></div>';
     }
-    body += '<div class="tiny muted advice-hint">会结合今天剩余的碳水、蛋白质、脂肪、热量和钠判断；只发送问题和剩余数值，不发送照片。</div>';
-    if (s.busy) body += analyzingBlock("正在估算这份食物的营养，并对照你今天剩余的碳水、蛋白、脂肪和热量…");
+    body += '<div class="tiny muted advice-hint">会结合今天的碳蛋脂、钠范围和剩余热量判断；只发送问题、范围和剩余数值，不发送照片。</div>';
+    if (s.busy) body += analyzingBlock("正在估算这份食物的营养，并对照今天的碳蛋脂和钠范围…");
     if (s.aiError) body += '<div class="ai-status warn">' + ic("info") + '<div><b>AI 调用失败</b><p>' + esc(s.aiError) + '</p></div></div>';
     if (s.error) body += '<div class="ai-status warn">' + ic("info") + '<div><b>无法判断</b><p>' + esc(s.error) + '</p></div></div>';
     if (s.result) body += adviceResultHtml(s.result);
-    mount(shell("问问能不能吃", "结合今天剩余额度，判断现在适不适合吃", body, "", { wide: true }));
+    mount(shell("问问能不能吃", "结合今天的范围与上限，判断现在适不适合吃", body, "", { wide: true }));
   }
 
   async function runAdvice(query) {
@@ -723,7 +723,7 @@
           }).join("") + '</div>' +
         '<div class="form-grid">' +
           '<div class="field"><label>目标体脂率</label><div class="input-group"><input class="input" id="ob-target" type="number" step="0.1" value="' + one(onb.targetBodyFat) + '"><span class="unit">%</span></div></div>' +
-          '<div class="field"><label>蛋白质</label><select class="select" id="ob-protein"><option value="1.6"' + (Number(onb.proteinPerKg) === 1.6 ? " selected" : "") + '>1.6 g/kg 轻松</option><option value="1.8"' + (Number(onb.proteinPerKg) === 1.8 ? " selected" : "") + '>1.8 g/kg 推荐</option><option value="2.0"' + (Number(onb.proteinPerKg) === 2.0 ? " selected" : "") + '>2.0 g/kg 高蛋白</option></select></div>' +
+          '<div class="field"><label>蛋白质上限（最低 1.2 g/kg）</label><select class="select" id="ob-protein"><option value="1.6"' + (Number(onb.proteinPerKg) === 1.6 ? " selected" : "") + '>1.6 g/kg 轻松</option><option value="1.8"' + (Number(onb.proteinPerKg) === 1.8 ? " selected" : "") + '>1.8 g/kg 推荐</option><option value="2.0"' + (Number(onb.proteinPerKg) === 2.0 ? " selected" : "") + '>2.0 g/kg 高蛋白</option></select></div>' +
         '</div>' +
         '<div class="plan-preview">' +
           '<div class="plan-line"><span>基础代谢 BMR</span><b>' + kfmt(plan.bmr) + ' kcal</b></div>' +

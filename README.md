@@ -4,7 +4,7 @@
 
 ## 下载
 
-- [GitHub Release v1.1.1](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.1.1)（Windows 完整包 / APK / EXE）
+- [GitHub Release v1.1.2](https://github.com/llyxc-zht/calorie-os/releases/tag/v1.1.2)（Windows 完整包 / APK / EXE）
 - [Gitee 国内更新源（APK / latest.json）](https://gitee.com/zhanght0313/calorie-os)
 - [Windows 版（CalorieOS.exe）](Windows版/CalorieOS.exe)
 - [安卓安装包（Android 7.0+）](安卓版/热量管家.apk)
@@ -90,6 +90,7 @@ APK 使用 `android/debug.keystore` 自签名（storepass/keypass 均为 `androi
 - BMR：Katch-McArdle（体脂可用）`370 + 21.6 × LBM`；否则 Mifflin-St Jeor。
 - TDEE：`BMR × activity + exercise`。
 - 「问问能不能吃」：AI 估算食物一份的营养后，与今日剩余热量/蛋白质/脂肪/碳水/钠逐项对比；未配置 AI 或调用失败时用本地食物库兜底。
+- 宏量营养素和钠按「最低–最高」范围显示：低于最低为不足，区间内为正常，高于最高为超；蛋白质最低 1.2 g/kg、最高按所选上限（1.6–2.0 g/kg），脂肪 20–30% 能量，碳水 40–60% 能量并做能量平衡校验，钠 1500–2000mg。
 - 放纵餐：可把某顿标记为放纵餐；当天仍保留记录，但不计入热量缺口、近 14 天平均摄入和体脂预测，取消标记后恢复统计。
 - 目标摄入：`max(1200/1500, TDEE − goalRate×7700/7)`。
 - 缺口：`TDEE + exercise − intake`。
