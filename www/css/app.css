@@ -285,6 +285,7 @@ a { color: inherit; }
 .macro-bar .mb-range { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: rgba(255,255,255,.14); border-left: 1px solid rgba(255,255,255,.32); border-right: 1px solid rgba(255,255,255,.32); }
 .macro-bar .mb-fill { position: absolute; left: 0; top: 0; }
 .macro-row.below .macro-bar .mb-fill { background: linear-gradient(90deg, var(--amber), #ffb84d); }
+.macro-row.ok .macro-bar .mb-fill { background: linear-gradient(90deg, var(--mint), #4fd1a1); }
 .macro-row.over .macro-bar .mb-fill { background: linear-gradient(90deg, var(--coral), #ff6b5e); }
 [data-theme="light"] .macro-bar .mb-range { background: rgba(20,30,20,.10); border-color: rgba(20,30,20,.25); }
 
