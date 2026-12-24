@@ -17,7 +17,7 @@
     "你是「热量管家」的营养分析引擎，精通中国食物成分表和常见中式烹饪。",
     "你的任务：把一餐拆解成食物条目，估算份量并计算这一份的营养。",
     "规则：",
-    "1. 只输出一个 JSON 对象，不要 markdown 代码块、不要解释文字。",
+    "1. 只输出一个能被 JSON.parse 直接解析的 JSON 对象：以 { 开头、以 } 结尾；不要 markdown 代码块、不要注释、不要解释文字；字符串内不要出现未转义换行。",
     "2. 根据餐具、手掌、盘子、食物体积估算熟重（克）。中式炒菜一份按 200-250g，一碗米饭 200g，一碗面 350-450g，一个鸡蛋 50g。",
     "3. 炒菜要计入烹饪油，但不要默认 10–15g：按可见油光、菜量和做法估算。清炒蔬菜 200g 通常 5–8g 油，75g 小份通常 2–3g；用户说少油时按 2–3g。红烧/糖醋计入糖，勾芡计入淀粉，汤类不要忽略油。",
     "4. protein/fat/carbs/kcal 都是「该份量」的总量，不是每 100g；sodium 是该份量钠的毫克数（mg）。",
@@ -33,7 +33,7 @@
 
   const SYSTEM_TRAIN = [
     "你是运动消耗识别引擎。读取用户上传的运动 App 或智能手表截图，提取训练记录。",
-    "只输出一个 JSON 对象，不要 markdown、不要解释。",
+    "只输出一个能被 JSON.parse 直接解析的 JSON 对象：以 { 开头、以 } 结尾；不要 markdown、不要注释、不要解释文字；字符串内不要出现未转义换行。",
     "kcal 优先读取「活动热量 / 动态热量 / Active Calories」；若没有，读取「总消耗 / Total Calories」，并在 note 中说明。",
     "如果有多条训练，全部列出。若无法识别，返回 {\"workouts\":[],\"error\":\"无法识别训练数据\"}。",
     '输出结构：{"workouts":[{"type":"力量训练","minutes":45,"kcal":280,"date":"2026-12-07","note":"活动热量"}],"confidence":0.8}'
@@ -49,7 +49,7 @@
     "5. headline 用一句中文直接回答；reasons 必须引用用户的具体剩余数字（至少一条）；tips 是可执行建议；alternatives 可以给 0–3 个更合适的替代。",
     "6. 如果剩余热量≤0，或主要营养素已经超出，不要机械建议「吃一点」，要直接说清楚。",
     "7. 营养数据是估算，不要编造精确来源；confidence 表示置信度 0–1。",
-    "只输出一个 JSON 对象，不要 markdown 代码块、不要解释文字。",
+    "只输出一个能被 JSON.parse 直接解析的 JSON 对象：以 { 开头、以 } 结尾；不要 markdown 代码块、不要注释、不要解释文字；字符串内不要出现未转义换行。",
     "输出结构：",
     '{"food":"豌杂面","serving":"一碗（约450g）","servingGrams":450,"nutrition":{"kcal":720,"protein":30,"fat":24,"carbs":88,"sodium":1800},"recommendedGrams":225,"verdict":"limit","headline":"可以吃，但建议只吃半碗","reasons":["一碗约88g碳水，你今天只剩55g","脂肪24g，约为今日剩余的一半"],"tips":["面只吃一半，豌豆和肉臊正常吃","少放辣油、少喝汤","补一个鸡蛋提高蛋白质"],"alternatives":["半碗面 + 一份鸡胸"],"confidence":0.8}'
   ].join("\n");
@@ -193,27 +193,61 @@
 
   function textOf(message) {
     if (!message) return "";
+    if (typeof message === "string") return message;
     if (typeof message.content === "string") return message.content;
     if (Array.isArray(message.content)) {
-      return message.content.map(function (x) { return typeof x === "string" ? x : (x.text || ""); }).join("");
+      return message.content.map(function (x) {
+        if (typeof x === "string") return x;
+        if (x && typeof x.text === "string") return x.text;
+        if (x && typeof x.content === "string") return x.content;
+        return "";
+      }).join("");
     }
+    if (message.content && typeof message.content === "object" && typeof message.content.text === "string") return message.content.text;
     return "";
   }
 
-  async function chat(messages, opts) {
+  function parseSSE(text) {
+    const out = { content: "", reasoning: "", finishReason: "", saw: false, error: "" };
+    String(text || "").split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (line.indexOf("data:") !== 0) return;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") return;
+      let obj = null;
+      try { obj = JSON.parse(payload); } catch (e) { return; }
+      out.saw = true;
+      if (obj.error) { out.error = obj.error.message || JSON.stringify(obj.error); return; }
+      const choice = obj.choices && obj.choices[0];
+      if (!choice) return;
+      const delta = choice.delta || choice.message || {};
+      out.content += textOf(delta);
+      const reason = delta.reasoning_content || delta.reasoning;
+      if (typeof reason === "string") out.reasoning += reason;
+      if (choice.finish_reason) out.finishReason = choice.finish_reason;
+    });
+    return out;
+  }
+
+  async function chatDetailed(messages, opts) {
     if (!ready()) throw new Error("尚未配置 AI 接口，请到「我的计划 → AI 识别」中填写");
     const c = cfg();
-    const body = {
-      model: c.model,
-      messages: messages,
-      temperature: opts && opts.temperature !== undefined ? opts.temperature : 0.2,
-      max_tokens: (opts && opts.maxTokens) || 4096
-    };
     const headers = {
       "Content-Type": "application/json",
       "Authorization": "Bearer " + c.apiKey
     };
-    const res = await (async function () {
+    const makeBody = function (jsonMode) {
+      const b = {
+        model: c.model,
+        messages: messages,
+        temperature: opts && opts.temperature !== undefined ? opts.temperature : 0.2,
+        max_tokens: (opts && opts.maxTokens) || 4096,
+        stream: false
+      };
+      if (jsonMode) b.response_format = { type: "json_object" };
+      return b;
+    };
+    const send = async function (body) {
       let last = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         last = await httpPost(endpoint(), headers, body);
@@ -224,9 +258,23 @@
         return last;
       }
       return last;
-    })();
+    };
+    let jsonMode = !!(opts && opts.json);
+    let res = await send(makeBody(jsonMode));
+    if (jsonMode && (res.status === 400 || res.status === 422)) {
+      // 有些 OpenAI 兼容接口不支持 response_format / json_object，自动退回普通输出。
+      jsonMode = false;
+      res = await send(makeBody(false));
+    }
     let data = null;
     try { data = JSON.parse(res.body); } catch (e) { data = null; }
+    if (!data) {
+      const sse = parseSSE(res.body);
+      if (sse.saw) {
+        if (sse.error) throw new Error(sse.error);
+        data = { choices: [{ message: { content: sse.content, reasoning_content: sse.reasoning }, finish_reason: sse.finishReason }] };
+      }
+    }
     if (res.status >= 400) {
       let msg = (data && data.error && (data.error.message || data.error.code)) || res.body || ("HTTP " + res.status);
       if (res.status === 401 || res.status === 403) msg = "API Key 无效或没有权限（" + msg + "）";
@@ -237,24 +285,231 @@
     }
     if (!data) throw new Error("接口返回的不是 JSON，请检查 Base URL 是否正确");
     if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-    const choice = data.choices && data.choices[0];
-    const content = textOf(choice && choice.message);
-    if (!content) throw new Error("模型没有返回内容，请更换模型试试");
-    return content;
+    let choice = data.choices && data.choices[0];
+    if (!choice && data.data && data.data.choices) choice = data.data.choices[0];
+    const message = choice && (choice.message || choice.delta);
+    let content = textOf(message);
+    if (!content && choice && typeof choice.text === "string") content = choice.text;
+    if (!content && typeof data.output_text === "string") content = data.output_text;
+    const reasoning = (message && (message.reasoning_content || message.reasoning)) ||
+      (choice && (choice.reasoning_content || choice.reasoning)) || "";
+    return {
+      content: content,
+      reasoning: typeof reasoning === "string" ? reasoning : "",
+      finishReason: (choice && choice.finish_reason) || data.finish_reason || "",
+      usage: data.usage || null
+    };
   }
 
-  function extractJSON(text) {
-    let s = String(text || "").trim();
-    s = s.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-    const start = s.indexOf("{");
-    const end = s.lastIndexOf("}");
-    if (start >= 0 && end > start) s = s.slice(start, end + 1);
-    try { return JSON.parse(s); } catch (e) {
-      const repaired = s.replace(/,\s*([}\]])/g, "$1").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
-      try { return JSON.parse(repaired); } catch (e2) {
-        throw new Error("AI 返回格式无法解析，请重试或换一个模型");
+  async function chat(messages, opts) {
+    const r = await chatDetailed(messages, opts);
+    if (!r.content) {
+      if (r.reasoning) throw new Error("模型只返回了思考内容，没有最终回答，请重试或换一个模型");
+      throw new Error("模型没有返回内容，请更换模型试试");
+    }
+    return r.content;
+  }
+
+  function cleanJsonSource(text) {
+    let s = String(text === undefined || text === null ? "" : text);
+    s = s.replace(/^\uFEFF/, "")
+      .replace(/[\u200B-\u200D\u2060]/g, "")
+      .replace(/<think[\s\S]*?<\/think>/gi, "")
+      .replace(/<thinking[\s\S]*?<\/thinking>/gi, "")
+      .replace(/<reasoning[\s\S]*?<\/reasoning>/gi, "")
+      .trim();
+    return s.replace(/```[a-zA-Z0-9_-]*[ \t]*\r?\n?/g, "").replace(/```/g, "").trim();
+  }
+
+  function fixJsonControlChars(s) {
+    let out = "", inStr = false, esc = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (inStr) {
+        if (esc) { out += c; esc = false; continue; }
+        if (c === "\\") { out += c; esc = true; continue; }
+        if (c === '"') { out += c; inStr = false; continue; }
+        if (c === "\n") { out += "\\n"; continue; }
+        if (c === "\r") { out += "\\r"; continue; }
+        if (c === "\t") { out += "\\t"; continue; }
+        if (c < " ") { out += " "; continue; }
+        out += c;
+      } else {
+        if (c === '"') inStr = true;
+        if (c < " " && c !== "\n" && c !== "\r" && c !== "\t") continue;
+        out += c;
       }
     }
+    return out;
+  }
+
+  function stripJsonTrailingCommas(s) {
+    let out = "", inStr = false, esc = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (inStr) {
+        out += c;
+        if (esc) esc = false;
+        else if (c === "\\") esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') { inStr = true; out += c; continue; }
+      if (c === ",") {
+        let j = i + 1;
+        while (j < s.length && /\s/.test(s[j])) j++;
+        if (s[j] === "}" || s[j] === "]") continue;
+      }
+      out += c;
+    }
+    return out;
+  }
+
+  function repairJsonText(s, aggressive) {
+    let r = stripJsonComments(fixJsonControlChars(s));
+    r = stripJsonTrailingCommas(r);
+    if (aggressive) r = r.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+    return r;
+  }
+
+  function stripJsonComments(s) {
+    let out = "", inStr = false, esc = false;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i], d = i + 1 < s.length ? s[i + 1] : "";
+      if (inStr) {
+        out += c;
+        if (esc) esc = false;
+        else if (c === "\\") esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') { inStr = true; out += c; continue; }
+      if (c === "/" && d === "/") {
+        i += 2;
+        while (i < s.length && s[i] !== "\n" && s[i] !== "\r") i++;
+        if (i < s.length) out += s[i];
+        continue;
+      }
+      if (c === "/" && d === "*") {
+        i += 2;
+        while (i + 1 < s.length && !(s[i] === "*" && s[i + 1] === "/")) i++;
+        i++;
+        continue;
+      }
+      out += c;
+    }
+    return out;
+  }
+
+  function balancedJsonCandidates(s) {
+    const out = [];
+    const n = s.length;
+    for (let i = 0; i < n; i++) {
+      const start = s[i];
+      if (start !== "{" && start !== "[") continue;
+      let depth = 0, inStr = false, esc = false;
+      for (let j = i; j < n; j++) {
+        const c = s[j];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (c === "\\") esc = true;
+          else if (c === '"') inStr = false;
+          continue;
+        }
+        if (c === '"') { inStr = true; continue; }
+        if (c === "{" || c === "[") depth++;
+        else if (c === "}" || c === "]") {
+          depth--;
+          if (depth === 0) {
+            out.push(s.slice(i, j + 1));
+            break;
+          }
+          if (depth < 0) break;
+        }
+      }
+      if (out.length >= 200) break;
+    }
+    return out;
+  }
+
+  function tryParseJson(s) {
+    const attempts = [s, repairJsonText(s, false), repairJsonText(s, true)];
+    for (let i = 0; i < attempts.length; i++) {
+      try {
+        const v = JSON.parse(attempts[i]);
+        if (typeof v === "string") continue;
+        return { ok: true, value: v };
+      } catch (e) {}
+    }
+    return { ok: false };
+  }
+
+  function extractJSON(text, depth) {
+    depth = depth || 0;
+    const s = cleanJsonSource(text);
+    if (!s) throw new Error("AI 返回内容为空，无法解析");
+    const whole = tryParseJson(s);
+    if (whole.ok) return whole.value;
+    const candidates = balancedJsonCandidates(s).sort(function (a, b) { return b.length - a.length; });
+    for (let i = 0; i < candidates.length; i++) {
+      const r = tryParseJson(candidates[i]);
+      if (r.ok) return r.value;
+    }
+    // 有些接口把整段 JSON 再包成字符串，尝试多拆一层。
+    if (depth < 2) {
+      const quoted = s.match(/"((?:\\.|[^"\\])*)"\s*$/);
+      if (quoted && /\\?"?\s*[\[{]/.test(quoted[1])) {
+        try {
+          const inner = JSON.parse('"' + quoted[1] + '"');
+          return extractJSON(inner, depth + 1);
+        } catch (e) {}
+      }
+    }
+    throw new Error("AI 返回的内容不是合法 JSON（可能被截断或夹带说明文字）");
+  }
+
+  async function chatJSON(messages, opts) {
+    const firstMax = (opts && opts.maxTokens) || 4096;
+    const baseOpts = Object.assign({}, opts || {}, { json: true });
+    let conversation = messages.slice();
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const reqOpts = Object.assign({}, baseOpts, {
+        maxTokens: firstMax,
+        temperature: attempt === 0 ? (opts && opts.temperature !== undefined ? opts.temperature : 0.2) : 0.1
+      });
+      const r = await chatDetailed(conversation, reqOpts);
+      const raw = r.content || "";
+      let parsed = null;
+      if (raw.trim()) {
+        try { parsed = extractJSON(raw); } catch (e) { lastErr = e; }
+      } else if (r.reasoning) {
+        try { parsed = extractJSON(r.reasoning); } catch (e) { lastErr = e; }
+      } else {
+        lastErr = new Error("模型没有返回内容");
+      }
+      if (parsed !== null && parsed !== undefined) return parsed;
+      if (attempt === 0) {
+        const truncated = r.finishReason === "length";
+        if (raw.trim()) {
+          const keep = raw.length > 4000 ? raw.slice(0, 4000) + "\n…" : raw;
+          conversation = messages.concat([
+            { role: "assistant", content: keep },
+            { role: "user", content: truncated
+              ? "上面的输出被长度限制截断了，而且不是完整 JSON。请只输出一个完整、精简、合法的 JSON 对象，不要 Markdown、不要解释、不要思考过程。"
+              : "上面的输出不是合法 JSON。请只输出一个合法的 JSON 对象，不要 Markdown、不要解释、不要注释；确保可以被 JSON.parse 直接解析。" }
+          ]);
+        } else {
+          conversation = messages.concat([
+            { role: "user", content: truncated
+              ? "上一次输出因为长度限制被截断了。请只输出一个完整、精简、合法的 JSON 对象，不要 Markdown、不要解释、不要思考过程。"
+              : "请只输出一个合法的 JSON 对象，不要 Markdown、不要解释、不要注释；确保可以被 JSON.parse 直接解析。" }
+          ]);
+        }
+      }
+    }
+    const detail = lastErr && lastErr.message ? " " + lastErr.message : "";
+    throw new Error("AI 返回无法解析为 JSON（已自动重试）。可能是输出被截断、夹带说明文字或模型不支持严格 JSON；可以换一个模型后重试。" + detail);
   }
 
   function num(v) {
@@ -356,8 +611,7 @@
         ]
       }
     ];
-    const raw = await chat(messages, { maxTokens: 4096 });
-    return normalizeMeal(extractJSON(raw));
+    return normalizeMeal(await chatJSON(messages, { maxTokens: 4096 }));
   }
 
   async function analyzeMealText(text) {
@@ -368,8 +622,7 @@
         content: "请分析这餐吃了什么（文字描述）：\n" + text + "\n注意：把复合菜品拆成主要食材和烹饪油，估算熟重。"
       }
     ];
-    const raw = await chat(messages, { maxTokens: 4096 });
-    return normalizeMeal(extractJSON(raw));
+    return normalizeMeal(await chatJSON(messages, { maxTokens: 4096 }));
   }
 
   async function analyzeTrainingPhoto(dataUrl) {
@@ -386,12 +639,12 @@
         ]
       }
     ];
-    const raw = await chat(messages, { maxTokens: 2400 });
-    return normalizeTraining(extractJSON(raw));
+    return normalizeTraining(await chatJSON(messages, { maxTokens: 4096 }));
   }
 
   function normalizeAdvice(data, query) {
     if (!data || typeof data !== "object") throw new Error("AI 返回格式异常，请重试");
+    if (Array.isArray(data)) data = data[0] || {};
     if (data.error) throw new Error(String(data.error));
     const nut = data.nutrition && typeof data.nutrition === "object" ? data.nutrition : data;
     function pick(obj, keys, fallback) {
@@ -510,8 +763,7 @@
           JSON.stringify(payload, null, 2)
       }
     ];
-    const raw = await chat(messages, { maxTokens: 1600, temperature: 0.2 });
-    const res = normalizeAdvice(extractJSON(raw), q);
+    const res = normalizeAdvice(await chatJSON(messages, { maxTokens: 4096, temperature: 0.2 }), q);
     res.source = "ai";
     return res;
   }
@@ -533,6 +785,8 @@
     analyzeMealText: analyzeMealText,
     analyzeTrainingPhoto: analyzeTrainingPhoto,
     adviseFood: adviseFood,
+    extractJSON: extractJSON,
+    chatJSON: chatJSON,
     normalizeAdvice: normalizeAdvice,
     normalizeMeal: normalizeMeal,
     normalizeTraining: normalizeTraining,
